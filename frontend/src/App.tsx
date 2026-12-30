@@ -1,0 +1,235 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  deleteJob,
+  fetchCapabilities,
+  fetchJob,
+  fetchRecentJobs,
+  startEnhancement,
+} from "./api";
+import { Header } from "./components/Header";
+import { HistoryDrawer } from "./components/HistoryDrawer";
+import { HomeDashboard } from "./components/HomeDashboard";
+import { SettingsModal } from "./components/SettingsModal";
+import { StudioWorkspace } from "./components/StudioWorkspace";
+import {
+  DEFAULT_SETTINGS,
+  type Capabilities,
+  type EnhanceJob,
+  type EnhancementModeId,
+  type EnhancementSettings,
+  type MediaType,
+} from "./types";
+
+const TOKEN_STORAGE_KEY = "eyesthetic_replicate_token";
+
+function detectMediaType(file: File): MediaType {
+  if (file.type.startsWith("video/")) return "video";
+  const lower = file.name.toLowerCase();
+  if (/\.(mp4|mov|mkv|avi|webm|m4v|3gp)$/.test(lower)) return "video";
+  return "photo";
+}
+
+export const App: React.FC = () => {
+  const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
+  const [history, setHistory] = useState<EnhanceJob[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const [replicateToken, setReplicateToken] = useState<string>(
+    () => localStorage.getItem(TOKEN_STORAGE_KEY) || ""
+  );
+
+  // Studio state
+  const [inStudio, setInStudio] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [mediaType, setMediaType] = useState<MediaType>("photo");
+  const [settings, setSettings] = useState<EnhancementSettings>(DEFAULT_SETTINGS);
+  const [activeJob, setActiveJob] = useState<EnhanceJob | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const pollTimerRef = useRef<number | null>(null);
+
+  const loadInitialData = useCallback(async () => {
+    try {
+      const [caps, jobs] = await Promise.all([fetchCapabilities(), fetchRecentJobs()]);
+      setCapabilities(caps);
+      setHistory(jobs);
+    } catch {
+      // Backend may still be warming up
+    }
+  }, []);
+
+  useEffect(() => {
+    loadInitialData();
+  }, [loadInitialData]);
+
+  // Clean up object URLs
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  // Poll active job while queued/processing
+  useEffect(() => {
+    if (!activeJob || (activeJob.status !== "queued" && activeJob.status !== "processing")) {
+      return;
+    }
+    pollTimerRef.current = window.setInterval(async () => {
+      try {
+        const updated = await fetchJob(activeJob.id);
+        setActiveJob(updated);
+        if (updated.status === "completed" || updated.status === "failed") {
+          if (pollTimerRef.current) window.clearInterval(pollTimerRef.current);
+          fetchRecentJobs().then(setHistory).catch(() => {});
+        }
+      } catch {
+        // Keep trying on transient network hiccup
+      }
+    }, 650);
+
+    return () => {
+      if (pollTimerRef.current) window.clearInterval(pollTimerRef.current);
+    };
+  }, [activeJob?.id, activeJob?.status]);
+
+  const handleSaveToken = (token: string) => {
+    setReplicateToken(token);
+    if (token) localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    else localStorage.removeItem(TOKEN_STORAGE_KEY);
+  };
+
+  const handleSelectFile = (picked: File, initialMode?: EnhancementModeId) => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    const detected = detectMediaType(picked);
+    const objUrl = URL.createObjectURL(picked);
+
+    setFile(picked);
+    setPreviewUrl(objUrl);
+    setMediaType(detected);
+    setActiveJob(null);
+    setError(null);
+    setSettings((prev) => ({
+      ...DEFAULT_SETTINGS,
+      mode: initialMode || prev.mode,
+      // Default to local AI GPU ON for photos (fast & huge quality jump), OFF by default for videos (fast FFmpeg Pro unless user enables AI frame mode)
+      use_ai_upscale: detected === "photo",
+    }));
+    setInStudio(true);
+  };
+
+  const handleRunEnhance = async () => {
+    setError(null);
+    let uploadFile = file;
+
+    // If re-enhancing a historical job where the original File object isn't in memory, fetch original from server
+    if (!uploadFile && activeJob?.input_url) {
+      try {
+        setIsSubmitting(true);
+        const resp = await fetch(activeJob.input_url);
+        const blob = await resp.blob();
+        uploadFile = new File([blob], activeJob.original_filename, { type: blob.type });
+        setFile(uploadFile);
+      } catch {
+        setIsSubmitting(false);
+        setError("Could not reload original file. Please upload the file again.");
+        return;
+      }
+    }
+
+    if (!uploadFile) return;
+
+    try {
+      setIsSubmitting(true);
+      const job = await startEnhancement(
+        uploadFile,
+        settings,
+        settings.use_cloud_ai ? replicateToken : undefined
+      );
+      setActiveJob(job);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Enhancement failed");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSelectHistoryJob = (job: EnhanceJob) => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setFile(null);
+    setPreviewUrl(null);
+    setMediaType(job.media_type);
+    setSettings({ ...DEFAULT_SETTINGS, ...job.settings });
+    setActiveJob(job);
+    setError(job.error);
+    setInStudio(true);
+  };
+
+  const handleDeleteJob = async (jobId: string) => {
+    await deleteJob(jobId);
+    setHistory((prev) => prev.filter((j) => j.id !== jobId));
+    if (activeJob?.id === jobId) {
+      setActiveJob(null);
+      if (!file) setInStudio(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
+      <Header
+        capabilities={capabilities}
+        historyCount={history.length}
+        inStudio={inStudio}
+        onGoHome={() => setInStudio(false)}
+        onOpenHistory={() => {
+          fetchRecentJobs().then(setHistory).catch(() => {});
+          setHistoryOpen(true);
+        }}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
+
+      <div className="flex-1">
+        {inStudio ? (
+          <StudioWorkspace
+            capabilities={capabilities}
+            file={file}
+            previewUrl={previewUrl}
+            mediaType={mediaType}
+            settings={settings}
+            activeJob={activeJob}
+            isSubmitting={isSubmitting}
+            error={error}
+            hasCloudToken={Boolean(replicateToken.trim())}
+            onChangeSettings={setSettings}
+            onChangeFile={(picked) => handleSelectFile(picked, settings.mode)}
+            onRunEnhance={handleRunEnhance}
+            onBackHome={() => setInStudio(false)}
+            onOpenSettings={() => setSettingsOpen(true)}
+          />
+        ) : (
+          <HomeDashboard capabilities={capabilities} onSelectFile={handleSelectFile} />
+        )}
+      </div>
+
+      <HistoryDrawer
+        open={historyOpen}
+        jobs={history}
+        onClose={() => setHistoryOpen(false)}
+        onSelectJob={handleSelectHistoryJob}
+        onDeleteJob={handleDeleteJob}
+      />
+
+      <SettingsModal
+        open={settingsOpen}
+        capabilities={capabilities}
+        replicateToken={replicateToken}
+        onSaveToken={handleSaveToken}
+        onClose={() => setSettingsOpen(false)}
+      />
+    </div>
+  );
+};
+
+export default App;

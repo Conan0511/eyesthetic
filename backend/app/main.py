@@ -1,0 +1,266 @@
+from __future__ import annotations
+
+import json
+import shutil
+import socket
+import subprocess
+import threading
+import time
+import uuid
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from PIL import Image, ImageOps
+
+from .engine_cloud import enhance_with_replicate
+from .engine_photo import enhance_photo, has_realesrgan
+from .engine_video import enhance_video, probe_video
+from .jobs import OUTPUTS_DIR, UPLOADS_DIR, job_store
+
+app = FastAPI(title="Eyesthetic AI Enhancer API", version="1.0.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.mount("/media/uploads", StaticFiles(directory=str(UPLOADS_DIR)), name="uploads")
+app.mount("/media/outputs", StaticFiles(directory=str(OUTPUTS_DIR)), name="outputs")
+
+PHOTO_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff", ".tif"}
+VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".3gp"}
+
+
+def _get_lan_ip() -> str:
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("8.8.8.8", 80))
+            return s.getsockname()[0]
+    except Exception:
+        return "127.0.0.1"
+
+
+def _detect_gpu_name() -> str:
+    try:
+        out = subprocess.check_output(["vulkaninfo", "--summary"], stderr=subprocess.DEVNULL, text=True, timeout=4)
+        for line in out.splitlines():
+            if "deviceName" in line and "llvmpipe" not in line:
+                return line.split("=", 1)[1].strip()
+    except Exception:
+        pass
+    return "CPU Mode"
+
+
+@app.get("/api/health")
+def health() -> Dict[str, Any]:
+    return {"ok": True, "app": "Eyesthetic"}
+
+
+@app.get("/api/capabilities")
+def capabilities() -> Dict[str, Any]:
+    lan_ip = _get_lan_ip()
+    return {
+        "app_name": "Eyesthetic",
+        "realesrgan_available": has_realesrgan(),
+        "ffmpeg_available": shutil.which("ffmpeg") is not None,
+        "gpu_name": _detect_gpu_name(),
+        "lan_ip": lan_ip,
+        "lan_url": f"http://{lan_ip}:5173",
+        "supported_photo_formats": sorted(PHOTO_EXTS),
+        "supported_video_formats": sorted(VIDEO_EXTS),
+        "modes": [
+            {
+                "id": "ai_uhd",
+                "name": "AI Ultra HD",
+                "badge": "Flagship",
+                "short": "Upscale blurry media & reconstruct crisp textures",
+                "supports": ["photo", "video"],
+            },
+            {
+                "id": "portrait",
+                "name": "Portrait Clarity",
+                "badge": "Face AI",
+                "short": "Natural skin polish, virtual fill-light & eye sharpness",
+                "supports": ["photo", "video"],
+            },
+            {
+                "id": "night",
+                "name": "Night View",
+                "badge": "Low Light",
+                "short": "Rescue dark footage, lift shadows & scrub heavy grain",
+                "supports": ["photo", "video"],
+            },
+            {
+                "id": "old_restore",
+                "name": "Old Restore",
+                "badge": "Revive",
+                "short": "Fix faded vintage colors, yellowing & compression blocks",
+                "supports": ["photo", "video"],
+            },
+            {
+                "id": "denoise",
+                "name": "Pro Denoise",
+                "badge": "Clean",
+                "short": "Scrub ISO static and compression noise without smearing",
+                "supports": ["photo", "video"],
+            },
+            {
+                "id": "color",
+                "name": "Vivid Color",
+                "badge": "HDR Pop",
+                "short": "Filmic contrast curve & skin-safe perceptual vibrance",
+                "supports": ["photo", "video"],
+            },
+        ],
+    }
+
+
+def _process_job(
+    job_id: str,
+    input_path: Path,
+    output_path: Path,
+    media_type: str,
+    settings: Dict[str, Any],
+    replicate_token: Optional[str],
+) -> None:
+    started = time.time()
+    job_store.update(job_id, status="processing", progress=2, stage="Starting enhancement engine")
+
+    def on_progress(pct: int, stage: str) -> None:
+        job_store.update(job_id, progress=max(0, min(100, pct)), stage=stage)
+
+    try:
+        use_cloud = bool(settings.get("use_cloud_ai", False)) and bool(replicate_token and replicate_token.strip())
+        if use_cloud:
+            out_meta = enhance_with_replicate(
+                input_path=input_path,
+                output_path=output_path,
+                media_type=media_type,
+                settings=settings,
+                api_token=replicate_token or "",
+                on_progress=on_progress,
+            )
+        elif media_type == "photo":
+            out_meta = enhance_photo(input_path, output_path, settings, on_progress=on_progress)
+        else:
+            out_meta = enhance_video(input_path, output_path, settings, on_progress=on_progress)
+
+        elapsed = round(time.time() - started, 2)
+        job_store.update(
+            job_id,
+            status="completed",
+            progress=100,
+            stage="Completed",
+            output_url=f"/media/outputs/{output_path.name}",
+            output_meta=out_meta,
+            engine_used=out_meta.get("engine_used"),
+            completed_at=time.time(),
+            duration_sec=elapsed,
+        )
+    except Exception as exc:
+        job_store.update(
+            job_id,
+            status="failed",
+            stage="Failed",
+            error=str(exc),
+            completed_at=time.time(),
+            duration_sec=round(time.time() - started, 2),
+        )
+
+
+@app.post("/api/enhance")
+async def create_enhance_job(
+    file: UploadFile = File(...),
+    settings_json: str = Form("{}"),
+    replicate_token: Optional[str] = Form(None),
+) -> Dict[str, Any]:
+    if not file.filename:
+        raise HTTPException(status_code=400, detail="Missing filename")
+
+    ext = Path(file.filename).suffix.lower()
+    if ext in PHOTO_EXTS:
+        media_type = "photo"
+    elif ext in VIDEO_EXTS:
+        media_type = "video"
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file format '{ext}'. Supported photos: {sorted(PHOTO_EXTS)}, videos: {sorted(VIDEO_EXTS)}",
+        )
+
+    try:
+        settings = json.loads(settings_json) if settings_json else {}
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid settings_json")
+
+    uid = uuid.uuid4().hex[:10]
+    safe_in_name = f"{uid}_in{ext}"
+    input_path = UPLOADS_DIR / safe_in_name
+
+    with input_path.open("wb") as f:
+        shutil.copyfileobj(file.file, f)
+
+    # Probe original media metadata
+    if media_type == "photo":
+        try:
+            with Image.open(input_path) as im:
+                im = ImageOps.exif_transpose(im)
+                w, h = im.size
+            input_meta = {"width": w, "height": h, "file_size": input_path.stat().st_size}
+        except Exception as exc:
+            input_path.unlink(missing_ok=True)
+            raise HTTPException(status_code=400, detail=f"Could not read image: {exc}")
+        out_ext = ".png" if ext in (".png", ".bmp", ".tiff", ".tif") else ".jpg"
+    else:
+        input_meta = probe_video(input_path)
+        if input_meta.get("width", 0) == 0:
+            input_path.unlink(missing_ok=True)
+            raise HTTPException(status_code=400, detail="Could not read video stream")
+        out_ext = ".mp4"
+
+    output_name = f"{uid}_enhanced{out_ext}"
+    output_path = OUTPUTS_DIR / output_name
+
+    job = job_store.create(
+        media_type=media_type,
+        original_filename=file.filename,
+        input_rel_path=safe_in_name,
+        settings=settings,
+        input_meta=input_meta,
+    )
+
+    worker = threading.Thread(
+        target=_process_job,
+        args=(job["id"], input_path, output_path, media_type, settings, replicate_token),
+        daemon=True,
+    )
+    worker.start()
+
+    return job
+
+
+@app.get("/api/jobs/{job_id}")
+def get_job(job_id: str) -> Dict[str, Any]:
+    job = job_store.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return job
+
+
+@app.get("/api/jobs")
+def list_jobs(limit: int = 30) -> Dict[str, Any]:
+    return {"jobs": job_store.list_recent(limit=limit)}
+
+
+@app.delete("/api/jobs/{job_id}")
+def delete_job(job_id: str) -> Dict[str, Any]:
+    ok = job_store.delete(job_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return {"deleted": True, "id": job_id}

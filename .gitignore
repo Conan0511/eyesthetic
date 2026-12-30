@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+backend/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Media & Runtime Data
+backend/uploads/*
+!backend/uploads/.gitkeep
+backend/outputs/*
+!backend/outputs/.gitkeep
+backend/jobs_db.json
+backend/bin/realesrgan/
+
+# Build outputs
+frontend/dist/
+.env
+.env.local
+*.log
+.DS_Store
