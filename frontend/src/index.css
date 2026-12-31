@@ -3,103 +3,106 @@
 @layer base {
   html,
   body {
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
-    background-color: #fbfbfd;
-    color: #0f172a;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    background-color: #ffffff;
+    color: #0d0d0d;
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
   }
 
-  h1,
-  h2,
-  h3,
-  h4,
-  .font-display {
-    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+  .font-serif-editorial {
+    font-family: "Instrument Serif", Georgia, "Times New Roman", serif;
+  }
+
+  .font-mono-tech {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   }
 }
 
-/* Soft pearl ambient mesh backdrop */
-.pearl-canvas {
-  background-color: #fbfbfd;
-  background-image:
-    radial-gradient(at 14% 6%, rgba(139, 92, 246, 0.11) 0px, transparent 42%),
-    radial-gradient(at 88% 12%, rgba(14, 165, 233, 0.10) 0px, transparent 40%),
-    radial-gradient(at 52% 96%, rgba(236, 72, 153, 0.06) 0px, transparent 45%);
-}
-
-/* Frosted Pearl Glass surfaces */
-.glass-panel {
-  background: rgba(255, 255, 255, 0.78);
-  backdrop-filter: blur(22px) saturate(160%);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
-  border: 1px solid rgba(15, 23, 42, 0.07);
-  box-shadow:
-    0 12px 36px -14px rgba(15, 23, 42, 0.09),
-    0 2px 6px -1px rgba(15, 23, 42, 0.04);
-}
-
-.glass-dock {
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(28px) saturate(180%);
-  -webkit-backdrop-filter: blur(28px) saturate(180%);
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  box-shadow:
-    0 20px 50px -15px rgba(15, 23, 42, 0.14),
-    0 4px 12px -2px rgba(15, 23, 42, 0.05);
-}
-
-/* Light Pearl Studio Range Slider */
+/* Precision hairline slider (VSCO / Lightroom / Apple inspired) */
 input[type="range"].studio-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 5px;
+  height: 2px;
   border-radius: 9999px;
-  background: #e2e8f0;
+  background: #d6d3ce;
   outline: none;
 }
 
 input[type="range"].studio-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 18px;
-  height: 18px;
+  width: 15px;
+  height: 15px;
   border-radius: 9999px;
-  background: #ffffff;
-  border: 2.5px solid #6366f1;
-  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.35);
+  background: #0d0d0d;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.28);
   cursor: pointer;
-  transition: transform 0.14s ease, box-shadow 0.14s ease;
+  transition: transform 0.14s ease;
 }
 
 input[type="range"].studio-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.12);
-  box-shadow: 0 3px 12px rgba(99, 102, 241, 0.45);
+  transform: scale(1.18);
 }
 
 input[type="range"].studio-slider::-moz-range-thumb {
-  width: 18px;
-  height: 18px;
+  width: 15px;
+  height: 15px;
   border-radius: 9999px;
-  background: #ffffff;
-  border: 2.5px solid #6366f1;
-  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.35);
+  background: #0d0d0d;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.28);
   cursor: pointer;
 }
 
-/* Soft light checkerboard for transparent PNGs */
-.checker-bg {
-  background-color: #f1f5f9;
-  background-image:
-    linear-gradient(45deg, #e2e8f0 25%, transparent 25%),
-    linear-gradient(-45deg, #e2e8f0 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #e2e8f0 75%),
-    linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
-  background-size: 18px 18px;
-  background-position: 0 0, 0 9px, 9px -9px, -9px 0px;
+/* Quiet museum-grade neutral studio mat */
+.studio-mat {
+  background-color: #f3f2ef;
 }
 
-/* Hide horizontal scrollbar cleanly on mobile pill strips */
+/* Subtle checkerboard for transparent PNGs */
+.checker-bg {
+  background-color: #f3f2ef;
+  background-image:
+    linear-gradient(45deg, #e7e5e0 25%, transparent 25%),
+    linear-gradient(-45deg, #e7e5e0 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #e7e5e0 75%),
+    linear-gradient(-45deg, transparent 75%, #e7e5e0 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
+}
+
+/* Sleek vertical scan-line animation during AI processing */
+@keyframes scanSweep {
+  0% {
+    left: 0%;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    left: 100%;
+    opacity: 0;
+  }
+}
+
+.scan-beam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #ffffff;
+  box-shadow:
+    0 0 24px 4px rgba(255, 255, 255, 0.9),
+    0 0 60px 12px rgba(255, 255, 255, 0.45);
+  animation: scanSweep 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }

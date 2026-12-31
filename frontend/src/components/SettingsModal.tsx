@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Check, Cloud, Copy, Cpu, Smartphone, X } from "lucide-react";
+import { Check, Copy, X } from "lucide-react";
 import type { Capabilities } from "../types";
 
 interface SettingsModalProps {
@@ -30,47 +30,44 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      // ignore clipboard errors on insecure origins
+      // ignore
     }
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-slate-900/35 backdrop-blur-xs" onClick={onClose} />
-      <div className="relative z-10 w-full max-w-lg rounded-[28px] bg-white border border-slate-200/80 shadow-2xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-          <h2 className="font-display font-bold text-base text-slate-900">
-            iPhone 11 Access & Settings
-          </h2>
+      <div className="fixed inset-0 bg-black/30 backdrop-blur-[2px]" onClick={onClose} />
+      <div className="relative z-10 w-full max-w-md rounded-2xl bg-white border border-[#eae9e5] shadow-2xl overflow-hidden">
+        <div className="px-6 h-14 border-b border-[#eae9e5] flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-[#0d0d0d]">iPhone Access & Settings</h2>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 transition"
+            className="p-1.5 rounded-full hover:bg-[#f3f2ef] text-[#555555]"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
-          {/* iPhone 11 Wi-Fi Access */}
-          <div className="p-4 rounded-2xl bg-sky-50/80 border border-sky-200/70 space-y-2.5">
-            <div className="flex items-center gap-2 text-sky-700 font-semibold text-sm">
-              <Smartphone className="w-4 h-4" />
-              <span>Use Eyesthetic on Your iPhone 11</span>
-            </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Join the <strong>same Wi-Fi</strong> as this laptop, open Safari on your iPhone, and
-              visit the link below. Tap <strong>Share → Add to Home Screen</strong> so it opens like
-              a native iPhone app.
+        <div className="p-6 space-y-6 max-h-[80vh] overflow-y-auto">
+          {/* iPhone Wi-Fi Link */}
+          <div className="space-y-2.5">
+            <span className="font-mono-tech text-[10px] uppercase tracking-[0.12em] text-[#8a8a8a]">
+              Open on iPhone 11 (Same Wi-Fi)
+            </span>
+            <p className="text-xs text-[#555555] leading-relaxed">
+              Open Safari on your iPhone and go to this link. Tap{" "}
+              <strong className="text-[#0d0d0d]">Share → Add to Home Screen</strong> to use
+              Eyesthetic full-screen.
             </p>
             <div className="flex items-center gap-2">
-              <code className="flex-1 px-3 py-2 rounded-xl bg-white border border-sky-200 text-xs text-slate-800 font-mono truncate">
+              <code className="flex-1 px-3 py-2 rounded-lg bg-[#f7f6f3] border border-[#eae9e5] font-mono-tech text-xs text-[#0d0d0d] truncate">
                 {lanUrl}
               </code>
               <button
                 type="button"
                 onClick={handleCopy}
-                className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-sky-600 text-white font-semibold text-xs flex items-center gap-1.5 transition"
+                className="px-3.5 py-2 rounded-lg bg-[#0d0d0d] hover:bg-[#2a2a2a] text-white text-xs font-medium inline-flex items-center gap-1.5 transition"
               >
                 {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                 <span>{copied ? "Copied" : "Copy"}</span>
@@ -78,48 +75,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </div>
 
-          {/* Local Engine Status */}
-          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2.5">
-            <div className="flex items-center gap-2 text-slate-800 font-semibold text-sm">
-              <Cpu className="w-4 h-4 text-emerald-600" />
-              <span>Local Enhancement Engine</span>
-            </div>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="p-2.5 rounded-xl bg-white border border-slate-200/80">
-                <div className="text-slate-400 text-[11px]">GPU Device</div>
-                <div className="text-slate-800 font-medium truncate mt-0.5">
+          {/* Local Hardware Specs */}
+          <div className="pt-5 border-t border-[#eae9e5] space-y-2.5">
+            <span className="font-mono-tech text-[10px] uppercase tracking-[0.12em] text-[#8a8a8a]">
+              Local Engine
+            </span>
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
+              <div className="p-3 rounded-xl bg-[#faf9f7] border border-[#eae9e5]">
+                <div className="text-[10px] text-[#8a8a8a]">GPU</div>
+                <div className="text-[#0d0d0d] font-medium truncate mt-0.5">
                   {capabilities?.gpu_name || "Detecting..."}
                 </div>
               </div>
-              <div className="p-2.5 rounded-xl bg-white border border-slate-200/80">
-                <div className="text-slate-400 text-[11px]">Neural AI</div>
-                <div
-                  className={`font-semibold mt-0.5 ${
-                    capabilities?.realesrgan_available ? "text-emerald-600" : "text-amber-600"
-                  }`}
-                >
-                  {capabilities?.realesrgan_available ? "Ready (Vulkan GPU)" : "Not Installed"}
+              <div className="p-3 rounded-xl bg-[#faf9f7] border border-[#eae9e5]">
+                <div className="text-[10px] text-[#8a8a8a]">Neural AI</div>
+                <div className="text-[#0d0d0d] font-medium mt-0.5">
+                  {capabilities?.realesrgan_available ? "Vulkan Ready" : "Not Installed"}
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Optional Cloud GPU Key */}
-          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2.5">
-            <div className="flex items-center gap-2 text-slate-800 font-semibold text-sm">
-              <Cloud className="w-4 h-4 text-indigo-500" />
-              <span>Turbo Cloud GPU (Optional Replicate Key)</span>
-            </div>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              Eyesthetic runs 100% free locally by default. Optionally paste a Replicate token to
-              unlock cloud GPU processing for long 4K videos (stored only in your browser).
+          {/* Optional Cloud Key */}
+          <div className="pt-5 border-t border-[#eae9e5] space-y-2.5">
+            <span className="font-mono-tech text-[10px] uppercase tracking-[0.12em] text-[#8a8a8a]">
+              Optional Replicate API Key
+            </span>
+            <p className="text-xs text-[#666666]">
+              Only needed if you want cloud GPU processing for long 4K videos. Stored locally in
+              your browser.
             </p>
             <input
               type="password"
               placeholder="r8_xxxxxxxxxxxxxxxxxxxxxxxx"
               value={draftToken}
               onChange={(e) => setDraftToken(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 focus:border-indigo-500 outline-none text-xs font-mono text-slate-800"
+              className="w-full px-3 py-2.5 rounded-lg bg-[#faf9f7] border border-[#e5e4e0] focus:border-[#0d0d0d] outline-none font-mono-tech text-xs text-[#0d0d0d]"
             />
             <div className="flex justify-end gap-2 pt-1">
               {draftToken && (
@@ -129,7 +120,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     setDraftToken("");
                     onSaveToken("");
                   }}
-                  className="px-3.5 py-2 rounded-full bg-slate-200 hover:bg-slate-300 text-xs font-medium text-slate-700"
+                  className="px-3.5 py-2 rounded-full text-xs font-medium text-[#666666] hover:bg-[#f3f2ef]"
                 >
                   Clear
                 </button>
@@ -140,9 +131,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onSaveToken(draftToken.trim());
                   onClose();
                 }}
-                className="px-5 py-2 rounded-full bg-slate-900 hover:bg-indigo-600 text-xs font-semibold text-white transition"
+                className="px-5 py-2 rounded-full bg-[#0d0d0d] hover:bg-[#2a2a2a] text-xs font-medium text-white transition"
               >
-                Save Settings
+                Save
               </button>
             </div>
           </div>

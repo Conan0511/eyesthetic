@@ -1,11 +1,11 @@
 {
-  "name": "Eyesthetic Studio",
+  "name": "Eyesthetic",
   "short_name": "Eyesthetic",
-  "description": "1-Click AI Photo & Video Enhancement Studio",
+  "description": "1-Click Photo & Video Restoration Studio",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#fbfbfd",
-  "theme_color": "#fbfbfd",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
   "icons": [
     {
       "src": "/icon.svg",
