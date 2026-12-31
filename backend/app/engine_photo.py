@@ -161,43 +161,49 @@ def _luma_unsharp(bgr: np.ndarray, amount: float = 0.7, radius: float = 1.2, thr
     return cv2.cvtColor(cv2.merge([sharpened, a, b]), cv2.COLOR_LAB2BGR)
 
 
+def _silky_edge_polish(bgr: np.ndarray, smooth_mix: float = 0.58) -> np.ndarray:
+    """
+    Domain-transform edge-preserving smoothing (Wink-style silky clean surfaces & smooth anti-aliased edges).
+    Melts away JPEG mosquito noise and jagged pixel stair-stepping while keeping boundaries intact.
+    """
+    # Recursive edge-preserving filter creates velvety smooth gradients & clean curved edges
+    smooth = cv2.edgePreservingFilter(bgr, flags=cv2.RECURS_FILTER, sigma_s=38, sigma_r=0.22)
+    return cv2.addWeighted(smooth, smooth_mix, bgr, 1.0 - smooth_mix, 0)
+
+
 def _multi_scale_clarity(
     bgr: np.ndarray,
-    clarity: float = 0.25,
-    micro_sharp: float = 0.65,
+    clarity: float = 0.20,
+    micro_sharp: float = 0.35,
     preserve_brightness: bool = True,
 ) -> np.ndarray:
     """
-    Resolution-aware Wink-style optical clarity & de-blur (preserves original exposure!):
-    - Automatically scales sharpening radii to the photo's megapixel resolution so a 12MP iPhone/Facebook
-      photo looks visibly crisper BOTH at normal screen view AND at 100% zoom, without brightening the scene.
+    Soft, anti-halo optical definition (smooth edges instead of crunchy oversharpening!):
+    - Strictly clamps high-frequency boosts so zoomed-in edges stay smooth and natural with zero ringing.
     """
     h, w = bgr.shape[:2]
-    # Scale radius proportionally for >1200px photos (capped cleanly so halos never form)
-    res_factor = min(2.6, max(1.0, max(h, w) / 1350.0))
+    res_factor = min(2.0, max(1.0, max(h, w) / 1600.0))
 
     lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
     l, a, b = cv2.split(lab)
     lf = l.astype(np.float32)
     orig_mean = float(np.mean(lf))
 
-    # Stage 1: Medium-scale texture structure (visible at normal screen viewing distance, zero-mean)
+    # Stage 1: Gentle broad local depth (smooth rolloff, zero crunchy edges)
     if clarity > 0.01:
-        med_sigma = 2.8 * res_factor
+        med_sigma = 4.5 * res_factor
         med_blur = cv2.GaussianBlur(lf, (0, 0), sigmaX=med_sigma, sigmaY=med_sigma)
-        med_detail = np.clip(lf - med_blur, -22.0, 22.0)
-        med_gate = np.clip((np.abs(med_detail) - 3.0) / 5.0, 0.0, 1.0)
-        lf = np.clip(lf + clarity * med_detail * med_gate, 0, 255)
+        med_detail = np.clip(lf - med_blur, -14.0, 14.0)
+        lf = np.clip(lf + clarity * med_detail, 0, 255)
 
-    # Stage 2: Fine edge de-blur & crispness (makes text, eyes, hair, and fine textures razor-sharp)
+    # Stage 2: Soft, tightly clamped edge definition (no harsh dark/bright halos even at 5x zoom)
     if micro_sharp > 0.01:
-        fine_sigma = 1.0 * (0.7 + 0.3 * res_factor)
+        fine_sigma = 1.25 * (0.75 + 0.25 * res_factor)
         fine_blur = cv2.GaussianBlur(lf, (0, 0), sigmaX=fine_sigma, sigmaY=fine_sigma)
-        fine_detail = lf - fine_blur
-        gate = np.clip((np.abs(fine_detail) - 4.0) / 6.0, 0.0, 1.0)
+        fine_detail = np.clip(lf - fine_blur, -10.0, 10.0)
+        gate = np.clip((np.abs(fine_detail) - 3.5) / 5.5, 0.0, 1.0)
         lf = np.clip(lf + micro_sharp * fine_detail * gate, 0, 255)
 
-    # Lock average luminance so normal enhancement NEVER artificially brightens the photo
     if preserve_brightness:
         drift = float(np.mean(lf)) - orig_mean
         if abs(drift) > 0.15:
@@ -559,33 +565,35 @@ def enhance_photo(
 
     if mode == "ai_uhd":
         if has_dense_text:
-            # Text-safe super crisp clarity: zero brightness shift, razor-sharp letters!
-            work = _multi_scale_clarity(work, clarity=0.22, micro_sharp=0.95, preserve_brightness=True)
+            # Smooth anti-aliased text cleanup with gentle definition
+            work = _silky_edge_polish(work, smooth_mix=0.35)
+            work = _multi_scale_clarity(work, clarity=0.14, micro_sharp=0.40, preserve_brightness=True)
             work = _apply_vibrance(work, 0.08)
         else:
-            # Clean JPEG compression artifacts/grain gently BEFORE resolution-aware detail sharpening
+            # Wink-style silky smooth edge polish: melts JPEG noise & jagged edges before soft definition
             if not ai_ran:
-                clean = cv2.bilateralFilter(work, d=7, sigmaColor=22, sigmaSpace=22)
-                work = cv2.addWeighted(clean, 0.50, work, 0.50, 0)
-            # Pure optical clarity & texture crispness — NO brightness boosting or washed shadows!
+                work = _silky_edge_polish(work, smooth_mix=0.62)
+            else:
+                work = _silky_edge_polish(work, smooth_mix=0.25)
             work = _multi_scale_clarity(
                 work,
-                clarity=0.48 if not ai_ran else 0.22,
-                micro_sharp=1.15 if not ai_ran else 0.55,
+                clarity=0.24 if not ai_ran else 0.14,
+                micro_sharp=0.38 if not ai_ran else 0.22,
                 preserve_brightness=True,
             )
-            work = _apply_filmic_s_curve(work, contrast=0.10)
-            work = _apply_vibrance(work, 0.16)
+            work = _apply_filmic_s_curve(work, contrast=0.08)
+            work = _apply_vibrance(work, 0.15)
             work = _preserve_exposure(work, orig_bgr)
     elif mode == "portrait":
         work, faces_detected = _portrait_face_refine(work)
+        work = _silky_edge_polish(work, smooth_mix=0.52 if not ai_ran else 0.25)
         work = _multi_scale_clarity(
             work,
-            clarity=0.30 if not ai_ran else 0.15,
-            micro_sharp=0.85 if not ai_ran else 0.42,
+            clarity=0.18 if not ai_ran else 0.10,
+            micro_sharp=0.32 if not ai_ran else 0.18,
             preserve_brightness=True,
         )
-        work = _apply_vibrance(work, 0.15)
+        work = _apply_vibrance(work, 0.14)
         work = _preserve_exposure(work, orig_bgr)
         if faces_detected > 0:
             engine_tags.append(f"Face Refine ({faces_detected} face{'s' if faces_detected > 1 else ''})")
