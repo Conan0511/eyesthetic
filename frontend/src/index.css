@@ -3,20 +3,59 @@
 @layer base {
   html,
   body {
-    background-color: #09090b;
-    color: #f4f4f5;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+    background-color: #fbfbfd;
+    color: #0f172a;
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
   }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+  }
 }
 
-/* Custom sleek range slider */
+/* Soft pearl ambient mesh backdrop */
+.pearl-canvas {
+  background-color: #fbfbfd;
+  background-image:
+    radial-gradient(at 14% 6%, rgba(139, 92, 246, 0.11) 0px, transparent 42%),
+    radial-gradient(at 88% 12%, rgba(14, 165, 233, 0.10) 0px, transparent 40%),
+    radial-gradient(at 52% 96%, rgba(236, 72, 153, 0.06) 0px, transparent 45%);
+}
+
+/* Frosted Pearl Glass surfaces */
+.glass-panel {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid rgba(15, 23, 42, 0.07);
+  box-shadow:
+    0 12px 36px -14px rgba(15, 23, 42, 0.09),
+    0 2px 6px -1px rgba(15, 23, 42, 0.04);
+}
+
+.glass-dock {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow:
+    0 20px 50px -15px rgba(15, 23, 42, 0.14),
+    0 4px 12px -2px rgba(15, 23, 42, 0.05);
+}
+
+/* Light Pearl Studio Range Slider */
 input[type="range"].studio-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 6px;
+  height: 5px;
   border-radius: 9999px;
-  background: #27272a;
+  background: #e2e8f0;
   outline: none;
 }
 
@@ -26,34 +65,45 @@ input[type="range"].studio-slider::-webkit-slider-thumb {
   width: 18px;
   height: 18px;
   border-radius: 9999px;
-  background: linear-gradient(135deg, #a78bfa, #38bdf8);
-  border: 2px solid #09090b;
-  box-shadow: 0 0 12px rgba(139, 92, 246, 0.55);
+  background: #ffffff;
+  border: 2.5px solid #6366f1;
+  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.35);
   cursor: pointer;
-  transition: transform 0.12s ease;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
 }
 
 input[type="range"].studio-slider::-webkit-slider-thumb:hover {
   transform: scale(1.12);
+  box-shadow: 0 3px 12px rgba(99, 102, 241, 0.45);
 }
 
 input[type="range"].studio-slider::-moz-range-thumb {
   width: 18px;
   height: 18px;
   border-radius: 9999px;
-  background: linear-gradient(135deg, #a78bfa, #38bdf8);
-  border: 2px solid #09090b;
-  box-shadow: 0 0 12px rgba(139, 92, 246, 0.55);
+  background: #ffffff;
+  border: 2.5px solid #6366f1;
+  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.35);
   cursor: pointer;
 }
 
-/* Subtle checkerboard for transparent PNG previews */
+/* Soft light checkerboard for transparent PNGs */
 .checker-bg {
+  background-color: #f1f5f9;
   background-image:
-    linear-gradient(45deg, #18181b 25%, transparent 25%),
-    linear-gradient(-45deg, #18181b 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #18181b 75%),
-    linear-gradient(-45deg, transparent 75%, #18181b 75%);
-  background-size: 16px 16px;
-  background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
+    linear-gradient(45deg, #e2e8f0 25%, transparent 25%),
+    linear-gradient(-45deg, #e2e8f0 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #e2e8f0 75%),
+    linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
+  background-size: 18px 18px;
+  background-position: 0 0, 0 9px, 9px -9px, -9px 0px;
+}
+
+/* Hide horizontal scrollbar cleanly on mobile pill strips */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

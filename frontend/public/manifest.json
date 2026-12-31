@@ -1,11 +1,11 @@
 {
   "name": "Eyesthetic Studio",
   "short_name": "Eyesthetic",
-  "description": "Wink-inspired AI Photo & Video Quality Restoration Studio",
+  "description": "1-Click AI Photo & Video Enhancement Studio",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#09090b",
-  "theme_color": "#09090b",
+  "background_color": "#fbfbfd",
+  "theme_color": "#fbfbfd",
   "icons": [
     {
       "src": "/icon.svg",

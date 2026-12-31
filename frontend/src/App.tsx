@@ -191,7 +191,7 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
+    <div className="min-h-screen pearl-canvas text-slate-900 flex flex-col">
       <Header
         capabilities={capabilities}
         historyCount={history.length}
