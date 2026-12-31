@@ -375,20 +375,32 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   {mediaType === "photo" ? "Output Size" : "Video Resolution"}
                 </label>
                 {mediaType === "photo" ? (
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-4 gap-1.5">
+                    <button
+                      type="button"
+                      disabled={isRunning}
+                      onClick={() => update("scale", undefined)}
+                      className={`py-2 px-2 rounded-xl border text-xs font-semibold transition ${
+                        settings.scale === undefined
+                          ? "bg-violet-600 text-white border-violet-400"
+                          : "bg-zinc-950 text-zinc-300 border-zinc-800 hover:border-zinc-700"
+                      }`}
+                    >
+                      Auto
+                    </button>
                     {([1, 2, 4] as PhotoScale[]).map((sc) => (
                       <button
                         key={sc}
                         type="button"
                         disabled={isRunning}
                         onClick={() => update("scale", sc)}
-                        className={`py-2 px-3 rounded-xl border text-xs font-semibold transition ${
-                          (settings.scale ?? 2) === sc
+                        className={`py-2 px-2 rounded-xl border text-xs font-semibold transition ${
+                          settings.scale === sc
                             ? "bg-violet-600 text-white border-violet-400"
                             : "bg-zinc-950 text-zinc-300 border-zinc-800 hover:border-zinc-700"
                         }`}
                       >
-                        {sc === 1 ? "1× Same" : sc === 2 ? "2× HD" : "4× Ultra"}
+                        {sc === 1 ? "1×" : sc === 2 ? "2× HD" : "4×"}
                       </button>
                     ))}
                   </div>

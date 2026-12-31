@@ -86,8 +86,8 @@ export interface Capabilities {
 export const DEFAULT_SETTINGS: EnhancementSettings = {
   mode: "auto",
   strength: 85,
-  scale: 2,
-  resolution: "1080p",
+  scale: undefined,
+  resolution: undefined,
   use_ai_upscale: true,
   ai_model: "realesrgan-x4plus",
   fps_boost: false,

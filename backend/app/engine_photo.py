@@ -61,37 +61,38 @@ def _run_realesrgan(
     max_output_side: int = 3840,
     on_progress: Optional[ProgressCallback] = None,
 ) -> Optional[np.ndarray]:
-    """Run Real-ESRGAN Vulkan neural super-resolution on GPU0 with live progress & safe tiling."""
+    """
+    Run Real-ESRGAN Vulkan neural super-resolution on GPU0 WITHOUT EVER downscaling the input!
+    Downscaling before Real-ESRGAN destroys real pixels and turns small text into gibberish.
+    Only invoked on genuinely low/medium-res images where native-resolution AI runs cleanly.
+    """
     if not has_realesrgan():
         return None
 
     h, w = bgr.shape[:2]
-    # Tuned for integrated Intel Vulkan GPUs:
-    # - realesrgan-x4plus: 720px input -> 2880px 4x AI output in ~20-45s
-    # - realesr-animevideov3: 20x faster -> 1280px input in ~3-10s
-    ai_input = bgr
-    max_ai_in = 720 if model == "realesrgan-x4plus" else 1280
-    if max(h, w) > max_ai_in:
-        ratio = max_ai_in / float(max(h, w))
-        ai_input = cv2.resize(
-            bgr,
-            (max(16, int(w * ratio)), max(16, int(h * ratio))),
-            interpolation=cv2.INTER_AREA,
-        )
+    max_dim = max(h, w)
 
-    native_scale = 2 if model == "realesr-animevideov3" and target_scale <= 2 else 4
+    # Safety guard: NEVER shrink real pixels before neural upscaling.
+    # For medium images (850..1400px), switch to the 20x faster realesr-animevideov3 2x model at full native res.
+    effective_model = model
+    if max_dim > 1400:
+        return None
+    if max_dim > 850 and effective_model == "realesrgan-x4plus":
+        effective_model = "realesr-animevideov3"
+
+    native_scale = 2 if effective_model == "realesr-animevideov3" and target_scale <= 2 else 4
 
     with tempfile.TemporaryDirectory(prefix="eyesthetic_ai_") as tmpdir:
         in_file = Path(tmpdir) / "in.png"
         out_file = Path(tmpdir) / "out.png"
-        cv2.imwrite(str(in_file), ai_input)
+        cv2.imwrite(str(in_file), bgr)
 
         cmd = [
             str(REALESRGAN_BIN),
             "-i", str(in_file),
             "-o", str(out_file),
             "-s", str(native_scale),
-            "-n", model,
+            "-n", effective_model,
             "-m", str(REALESRGAN_MODELS),
             "-g", "0",
             "-t", "128",
@@ -113,10 +114,10 @@ def _run_realesrgan(
                             gpu_pct = float(line[:-1])
                             mapped = int(38 + (gpu_pct / 100.0) * 32)
                             if on_progress:
-                                on_progress(mapped, f"Real-ESRGAN GPU AI ({int(gpu_pct)}%)")
+                                on_progress(mapped, f"AI Neural Restoration ({int(gpu_pct)}%)")
                         except Exception:
                             pass
-            proc.wait(timeout=240)
+            proc.wait(timeout=180)
             if proc.returncode != 0 or not out_file.exists():
                 return None
             out_bgr = cv2.imread(str(out_file), cv2.IMREAD_COLOR)
@@ -125,7 +126,6 @@ def _run_realesrgan(
         except Exception:
             return None
 
-    # Compute clean final target dimensions (downsampling 4x AI -> 2x gives ultra-crisp supersampled edges)
     desired_w = int(round(w * target_scale))
     desired_h = int(round(h * target_scale))
     if max(desired_w, desired_h) > max_output_side:
@@ -139,7 +139,7 @@ def _run_realesrgan(
     return out_bgr
 
 
-def _apply_clahe_lab(bgr: np.ndarray, clip_limit: float = 2.0, grid: int = 8) -> np.ndarray:
+def _apply_clahe_lab(bgr: np.ndarray, clip_limit: float = 1.8, grid: int = 8) -> np.ndarray:
     lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
     l, a, b = cv2.split(lab)
     clahe = cv2.createCLAHE(clipLimit=clip_limit, tileGridSize=(grid, grid))
@@ -147,8 +147,8 @@ def _apply_clahe_lab(bgr: np.ndarray, clip_limit: float = 2.0, grid: int = 8) ->
     return cv2.cvtColor(cv2.merge([l2, a, b]), cv2.COLOR_LAB2BGR)
 
 
-def _luma_unsharp(bgr: np.ndarray, amount: float = 0.7, radius: float = 1.4, threshold: int = 2) -> np.ndarray:
-    """Sharpen luminance channel only to avoid color fringing and chromatic noise."""
+def _luma_unsharp(bgr: np.ndarray, amount: float = 0.7, radius: float = 1.2, threshold: int = 3) -> np.ndarray:
+    """Sharpen luminance channel only so edges & small text get crisper with zero color fringing."""
     lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
     l, a, b = cv2.split(lab)
     lf = l.astype(np.float32)
@@ -161,14 +161,51 @@ def _luma_unsharp(bgr: np.ndarray, amount: float = 0.7, radius: float = 1.4, thr
     return cv2.cvtColor(cv2.merge([sharpened, a, b]), cv2.COLOR_LAB2BGR)
 
 
+def _multi_scale_clarity(bgr: np.ndarray, clarity: float = 0.25, micro_sharp: float = 0.65) -> np.ndarray:
+    """
+    Lightroom/Wink-style two-stage native clarity:
+    1) Wide soft local contrast boost (adds 3D pop & removes atmospheric haze without haloing small text).
+    2) Fine luminance micro-sharpening (makes fine text, eyes, hair, and edges razor-sharp).
+    """
+    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
+    l, a, b = cv2.split(lab)
+    lf = l.astype(np.float32)
+
+    # Stage 1: Mid-frequency clarity (soft large sigma, clamped so edges never get dark rings)
+    if clarity > 0.01:
+        wide_blur = cv2.GaussianBlur(lf, (0, 0), sigmaX=12.0, sigmaY=12.0)
+        mid_detail = np.clip(lf - wide_blur, -28.0, 28.0)
+        lf = np.clip(lf + clarity * mid_detail, 0, 255)
+
+    # Stage 2: Fine micro-edge sharpness (high noise gate keeps walls, skies & smooth UI gradients silky clean!)
+    if micro_sharp > 0.01:
+        fine_blur = cv2.GaussianBlur(lf, (0, 0), sigmaX=1.05, sigmaY=1.05)
+        fine_detail = lf - fine_blur
+        gate = np.clip((np.abs(fine_detail) - 4.5) / 6.5, 0.0, 1.0)
+        lf = np.clip(lf + micro_sharp * fine_detail * gate, 0, 255)
+
+    return cv2.cvtColor(cv2.merge([lf.astype(np.uint8), a, b]), cv2.COLOR_LAB2BGR)
+
+
+def _soft_dynamic_range(bgr: np.ndarray, blend: float = 0.35) -> np.ndarray:
+    """Gently removes flatness/haze by expanding luminance range without clipping highlights or crushing blacks."""
+    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
+    l, a, b = cv2.split(lab)
+    lo, hi = np.percentile(l, (0.8, 99.2))
+    if hi - lo < 18 or (lo < 8 and hi > 246):
+        return bgr
+    stretched = np.clip((l.astype(np.float32) - lo) * (255.0 / (hi - lo)), 0, 255).astype(np.uint8)
+    l_out = cv2.addWeighted(stretched, blend, l, 1.0 - blend, 0)
+    return cv2.cvtColor(cv2.merge([l_out, a, b]), cv2.COLOR_LAB2BGR)
+
+
 def _apply_vibrance(bgr: np.ndarray, amount: float) -> np.ndarray:
     """Perceptual vibrance: boosts muted colors more than already-saturated colors (skin-safe)."""
     if abs(amount) < 0.005:
         return bgr
     hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV).astype(np.float32)
     h, s, v = cv2.split(hsv)
-    s_norm = s / 255.0
-    # Skin-tone protection (hue ~5-25 in OpenCV 0-179 scale)
+    s_norm = s / np.float32(255.0)
     skin_weight = np.where((h >= 4) & (h <= 26), np.float32(0.45), np.float32(1.0))
     if amount > 0:
         boost = np.float32(amount) * (np.float32(1.0) - s_norm) * skin_weight
@@ -182,12 +219,9 @@ def _apply_vibrance(bgr: np.ndarray, amount: float) -> np.ndarray:
 def _apply_night_curve(bgr: np.ndarray, lift: float = 1.0) -> np.ndarray:
     """Lift dark shadows smoothly while preserving highlights and avoiding gray blacks."""
     x = np.linspace(0.0, 1.0, 256, dtype=np.float32)
-    # Shadow-weighted gamma curve: boosts darks strongly, tapers smoothly toward highlights
     gamma = max(0.45, 1.0 - 0.42 * lift)
     lifted = np.power(x, gamma)
-    # Keep near-blacks anchored with a gentle toe so blacks stay deep, not washed gray
     toe = np.where(x < 0.04, x * (lifted[10] / 0.04), lifted)
-    # Protect upper highlights
     y = x * (x ** 2) + toe * (1.0 - x ** 2)
     lut = np.clip(np.round(y * 255.0), 0, 255).astype(np.uint8)
 
@@ -200,14 +234,12 @@ def _apply_night_curve(bgr: np.ndarray, lift: float = 1.0) -> np.ndarray:
 def _auto_white_balance_and_stretch(bgr: np.ndarray) -> np.ndarray:
     """Remove yellow/vintage color casts and stretch faded dynamic range."""
     out = bgr.astype(np.float32)
-    # Percentile channel stretch (1% - 99%)
     for c in range(3):
         lo, hi = np.percentile(out[:, :, c], (1.2, 98.8))
         if hi - lo > 12:
             out[:, :, c] = (out[:, :, c] - lo) * (255.0 / (hi - lo))
     out = np.clip(out, 0, 255).astype(np.uint8)
 
-    # Gentle LAB neutrality correction (50% toward neutral gray to preserve natural warmth)
     lab = cv2.cvtColor(out, cv2.COLOR_BGR2LAB).astype(np.float32)
     avg_a = np.mean(lab[:, :, 1])
     avg_b = np.mean(lab[:, :, 2])
@@ -224,7 +256,6 @@ def _portrait_face_refine(bgr: np.ndarray) -> Tuple[np.ndarray, int]:
 
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
     h, w = bgr.shape[:2]
-    # Run detection on a smaller copy for speed
     scale = min(1.0, 900.0 / float(max(h, w)))
     small_gray = cv2.resize(gray, (int(w * scale), int(h * scale))) if scale < 1.0 else gray
     detector = cv2.CascadeClassifier(cascade_path)
@@ -233,7 +264,6 @@ def _portrait_face_refine(bgr: np.ndarray) -> Tuple[np.ndarray, int]:
     if len(faces) == 0:
         return bgr, 0
 
-    # Build a soft feathered elliptical mask over detected faces
     mask = np.zeros((h, w), dtype=np.float32)
     for (fx, fy, fw, fh) in faces:
         cx = int((fx + fw * 0.5) / scale)
@@ -246,18 +276,13 @@ def _portrait_face_refine(bgr: np.ndarray) -> Tuple[np.ndarray, int]:
     mask = cv2.GaussianBlur(mask, (blur_k, blur_k), 0)
     mask_3 = mask[:, :, None]
 
-    # Skin-preserving bilateral polish + gentle virtual fill light inside faces
     smooth = cv2.bilateralFilter(bgr, d=9, sigmaColor=42, sigmaSpace=42)
-    # Keep 55% natural skin pores so faces never look plastic
     polished = cv2.addWeighted(smooth, 0.45, bgr, 0.55, 0)
-    # Subtle virtual fill light on face (+10% shadow lift)
     lab = cv2.cvtColor(polished, cv2.COLOR_BGR2LAB).astype(np.float32)
     lab[:, :, 0] = np.clip(lab[:, :, 0] * 1.06 + 4.0, 0, 255)
-    # Subtle warm healthy complexion
     lab[:, :, 1] = np.clip(lab[:, :, 1] + 1.2, 0, 255)
     lab[:, :, 2] = np.clip(lab[:, :, 2] + 1.5, 0, 255)
     face_ready = cv2.cvtColor(lab.astype(np.uint8), cv2.COLOR_LAB2BGR)
-    # Crisp eyes/eyebrows/lips micro-detail inside face
     face_ready = _luma_unsharp(face_ready, amount=0.65, radius=1.1, threshold=5)
 
     blended = (face_ready.astype(np.float32) * mask_3 + bgr.astype(np.float32) * (1.0 - mask_3))
@@ -266,7 +291,6 @@ def _portrait_face_refine(bgr: np.ndarray) -> Tuple[np.ndarray, int]:
 
 def _apply_filmic_s_curve(bgr: np.ndarray, contrast: float = 0.22) -> np.ndarray:
     x = np.linspace(0.0, 1.0, 256, dtype=np.float32)
-    # Smooth S-curve around midpoint 0.5
     s = x - contrast * np.sin(2.0 * np.pi * x) / (2.0 * np.pi)
     lut = np.clip(np.round(s * 255.0), 0, 255).astype(np.uint8)
     lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
@@ -293,16 +317,30 @@ def _apply_manual_adjustments(
     if abs(vibrance) > 1:
         out = _apply_vibrance(out, vibrance / 100.0 * 0.65)
     if sharpness > 2:
-        out = _luma_unsharp(out, amount=(sharpness / 100.0) * 1.15, radius=1.3, threshold=2)
+        out = _luma_unsharp(out, amount=(sharpness / 100.0) * 1.15, radius=1.2, threshold=2)
     elif sharpness < -2:
         sigma = abs(sharpness) / 50.0 * 1.2
         out = cv2.GaussianBlur(out, (0, 0), sigmaX=sigma)
     return out
 
 
+def _looks_like_text_or_document(bgr: np.ndarray) -> bool:
+    """Detect screenshots / posters / documents with lots of crisp fine text so AI never hallucinates garbled letters."""
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    h, w = gray.shape[:2]
+    # Check flat-color dominance (UI/document backgrounds have huge histogram peaks)
+    hist = cv2.calcHist([gray], [0], None, [32], [0, 256]).flatten()
+    top2_share = float(np.sort(hist)[-2:].sum()) / float(h * w)
+    # Check crisp thin edge ratio (high-contrast text strokes)
+    edges = cv2.Canny(gray, 100, 220)
+    edge_ratio = float(np.mean(edges > 0))
+    return top2_share > 0.42 and edge_ratio > 0.035
+
+
 def _analyze_photo_scene(bgr: np.ndarray) -> Dict[str, Any]:
-    """Automatically analyze a photo (lighting, faces, fade/cast, blur, size) like Wink's AI Auto."""
+    """Automatically analyze a photo (lighting, faces, fade/cast, blur, text, size) like Wink's AI Auto."""
     h, w = bgr.shape[:2]
+    max_dim = max(h, w)
     lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
     l_ch, a_ch, b_ch = cv2.split(lab)
 
@@ -312,12 +350,10 @@ def _analyze_photo_scene(bgr: np.ndarray) -> Dict[str, Any]:
     color_cast = float(max(abs(np.mean(a_ch) - 128.0), abs(np.mean(b_ch) - 128.0)))
 
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-    # Estimate sharpness on a normalized 640px preview so scale doesn't skew threshold
-    sc = min(1.0, 640.0 / float(max(h, w)))
+    sc = min(1.0, 640.0 / float(max_dim))
     small_gray = cv2.resize(gray, (max(16, int(w * sc)), max(16, int(h * sc)))) if sc < 1.0 else gray
     lap_var = float(cv2.Laplacian(small_gray, cv2.CV_64F).var())
 
-    # Quick face count
     faces_count = 0
     cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
     if os.path.exists(cascade_path):
@@ -328,9 +364,9 @@ def _analyze_photo_scene(bgr: np.ndarray) -> Dict[str, Any]:
     is_dark = mean_luma < 74.0 or dark_ratio > 0.48
     is_faded = (not is_dark) and (std_luma < 34.0 or color_cast > 16.5)
     is_blurry = lap_var < 140.0
-    is_small = max(h, w) < 1600
+    is_low_res = max_dim <= 1200
+    has_dense_text = _looks_like_text_or_document(bgr)
 
-    # Pick primary restoration profile + plain-English explanation
     reasons = []
     if is_dark:
         chosen_mode = "night"
@@ -343,18 +379,23 @@ def _analyze_photo_scene(bgr: np.ndarray) -> Dict[str, Any]:
         reasons.append(f"Polished portrait ({faces_count} face{'s' if faces_count > 1 else ''})")
     else:
         chosen_mode = "ai_uhd"
-        reasons.append("Sharpened blurry details" if is_blurry else "Boosted HD clarity & color")
+        if has_dense_text:
+            reasons.append("Sharpened crisp text & details")
+        else:
+            reasons.append("Sharpened blurry details" if is_blurry else "Boosted HD clarity, lighting & color")
 
     if faces_count > 0 and chosen_mode != "portrait":
         reasons.append("Refined face clarity")
 
-    auto_scale = 2 if is_small else 1
+    # Only auto-upscale genuinely small images (<=1200px); keep HD/12MP photos at full crisp native resolution!
+    auto_scale = 2 if is_low_res else 1
     if auto_scale > 1:
         reasons.append("Upscaled 2× HD")
 
     return {
         "chosen_mode": chosen_mode,
         "has_faces": faces_count > 0,
+        "has_dense_text": has_dense_text,
         "auto_scale": auto_scale,
         "summary": " · ".join(reasons),
     }
@@ -367,10 +408,11 @@ def enhance_photo(
     on_progress: Optional[ProgressCallback] = None,
 ) -> Dict[str, Any]:
     """
-    Full Wink-inspired photo enhancement pipeline:
+    Full Wink-inspired photo enhancement pipeline (Zero-Downscale Guarantee!):
     - Smart Auto-Detect scene analysis (default 'auto' mode — true 1-click!)
-    - Real-ESRGAN Vulkan GPU Neural Super-Resolution
-    - Scene-specific restoration (Portrait, Night View, Old Restore, Denoise, Vivid Color, AI UHD)
+    - Low-res photos (<=1400px, non-text): Real-ESRGAN Vulkan GPU Neural Super-Resolution at 100% native pixels
+    - High-res photos (>1400px, e.g., iPhone 11 12MP or HD screenshots): Full-Resolution Multi-Scale Clarity,
+      Dynamic Range, Face Fill-Light & Color Restoration — NEVER shrinks real pixels or garbles small text!
     - Wink-style Strength blending (0-100%)
     """
     def report(pct: int, stage: str) -> None:
@@ -392,49 +434,66 @@ def enhance_photo(
     report(6, "Analyzing your photo...")
     orig_bgr, alpha = _load_bgr_oriented(input_path)
     orig_h, orig_w = orig_bgr.shape[:2]
+    max_dim = max(orig_h, orig_w)
 
     auto_summary: Optional[str] = None
     extra_face_refine = False
+    has_dense_text = _looks_like_text_or_document(orig_bgr)
 
     if requested_mode == "auto":
         analysis = _analyze_photo_scene(orig_bgr)
         mode = analysis["chosen_mode"]
         extra_face_refine = bool(analysis["has_faces"] and mode != "portrait")
+        has_dense_text = bool(analysis["has_dense_text"])
         scale = int(scale_setting) if scale_setting is not None else int(analysis["auto_scale"])
         auto_summary = analysis["summary"]
         report(14, f"AI Auto: {auto_summary}")
     else:
         mode = requested_mode
-        scale = int(scale_setting) if scale_setting is not None else 2
+        # Default to native 1x for already high-res photos unless user explicitly asked for 2x/4x
+        scale = int(scale_setting) if scale_setting is not None else (2 if max_dim <= 1200 else 1)
 
     scale = max(1, min(4, scale))
 
     work = orig_bgr.copy()
     engine_tags = []
 
-    # Pre-clean heavy noise before AI upscaling in Night / Denoise / Old Restore modes
+    # Pre-clean heavy noise in Night / Denoise / Old Restore modes
     if mode == "night":
-        report(20, "Cleaning low-light sensor grain & compression blocks")
-        work = cv2.fastNlMeansDenoisingColored(work, None, 10.5, 10.5, 7, 21)
-        report(32, "Smoothly lifting dark shadows before neural restoration")
-        # Smooth shadow lift ONLY before AI (no CLAHE before AI, which amplifies dark JPEG blocks)
-        work = _apply_night_curve(work, lift=0.85)
+        report(22, "Cleaning low-light sensor grain")
+        # Fast bilateral/NLM denoise tuned for speed on large images
+        if max_dim <= 1600:
+            work = cv2.fastNlMeansDenoisingColored(work, None, 9.5, 9.5, 7, 19)
+        else:
+            work = cv2.bilateralFilter(work, d=7, sigmaColor=36, sigmaSpace=36)
+        report(32, "Lifting dark shadows cleanly")
+        work = _apply_night_curve(work, lift=0.88)
     elif mode == "old_restore":
-        report(20, "Removing vintage color cast & restoring faded tones")
-        work = cv2.medianBlur(work, 3)
-        work = cv2.fastNlMeansDenoisingColored(work, None, 6.0, 5.5, 7, 17)
+        report(22, "Removing vintage color cast & restoring faded tones")
+        if max_dim <= 1600:
+            work = cv2.fastNlMeansDenoisingColored(work, None, 6.0, 5.5, 7, 17)
+        else:
+            work = cv2.bilateralFilter(work, d=5, sigmaColor=24, sigmaSpace=24)
         work = _auto_white_balance_and_stretch(work)
     elif mode == "denoise":
-        report(25, "Applying edge-preserving Non-Local Means denoise")
-        work = cv2.fastNlMeansDenoisingColored(work, None, 9.5, 8.5, 7, 21)
+        report(25, "Scrubbing grain while protecting crisp edges")
+        if max_dim <= 1600:
+            work = cv2.fastNlMeansDenoisingColored(work, None, 9.0, 8.0, 7, 19)
+        else:
+            work = cv2.bilateralFilter(work, d=9, sigmaColor=44, sigmaSpace=44)
 
-    # Neural Super-Resolution via Real-ESRGAN Vulkan GPU
+    # Neural Super-Resolution via Real-ESRGAN Vulkan GPU:
+    # ONLY run on low/medium-res photos (<=1400px) and skip dense-text documents so small text is NEVER distorted!
     ai_ran = False
-    should_run_ai = use_ai and has_realesrgan() and (
-        scale > 1 or mode in ("ai_uhd", "old_restore", "portrait")
+    should_run_ai = (
+        use_ai
+        and has_realesrgan()
+        and max_dim <= 1400
+        and not has_dense_text
+        and (scale > 1 or mode in ("ai_uhd", "old_restore", "portrait"))
     )
     if should_run_ai:
-        report(38, f"Running Real-ESRGAN GPU neural restoration ({ai_model})")
+        report(38, "Running Real-ESRGAN GPU neural restoration")
         ai_res = _run_realesrgan(
             work,
             model=ai_model,
@@ -445,55 +504,87 @@ def enhance_photo(
         if ai_res is not None:
             work = ai_res
             ai_ran = True
-            engine_tags.append(f"Real-ESRGAN Vulkan ({ai_model})")
+            used_model = "realesr-animevideov3" if (max_dim > 850 and ai_model == "realesrgan-x4plus") else ai_model
+            engine_tags.append(f"Real-ESRGAN Vulkan ({used_model})")
 
     if not ai_ran:
-        # Clean Lanczos upscaling fallback (or fast mode)
+        # Full-Resolution Native Path (preserves 100% of original pixels & small letters!)
         desired_w = int(round(orig_w * scale))
         desired_h = int(round(orig_h * scale))
-        if max(desired_w, desired_h) > 3840:
-            cap_ratio = 3840.0 / float(max(desired_w, desired_h))
+        # Never shrink an original HD/12MP photo below its own native resolution!
+        max_cap = max(3840, max_dim)
+        if max(desired_w, desired_h) > max_cap:
+            cap_ratio = max_cap / float(max(desired_w, desired_h))
             desired_w = int(round(desired_w * cap_ratio))
             desired_h = int(round(desired_h * cap_ratio))
         if desired_w != work.shape[1] or desired_h != work.shape[0]:
-            report(50, f"Upscaling resolution ({desired_w}x{desired_h})")
+            report(52, f"Upscaling cleanly ({desired_w}×{desired_h})")
             work = cv2.resize(work, (desired_w, desired_h), interpolation=cv2.INTER_LANCZOS4)
-        engine_tags.append("OpenCV Lanczos + LAB Clarity")
+        engine_tags.append("Full-Res Native Clarity Engine (Text-Safe)")
 
-    report(72, f"Applying {mode.replace('_', ' ').title()} finishing pass")
+    report(70, "Enhancing sharpness, lighting & color")
     faces_detected = 0
 
     if mode == "ai_uhd":
-        work = _apply_clahe_lab(work, clip_limit=1.7, grid=8)
-        work = _luma_unsharp(work, amount=0.75 if not ai_ran else 0.42, radius=1.35, threshold=2)
-        work = _apply_filmic_s_curve(work, contrast=0.14)
-        work = _apply_vibrance(work, 0.16)
+        if has_dense_text:
+            # Text-safe super crisp clarity: keeps letters razor-sharp and ultra-readable!
+            work = _soft_dynamic_range(work, blend=0.22)
+            work = _multi_scale_clarity(work, clarity=0.14, micro_sharp=0.85)
+            work = _apply_vibrance(work, 0.14)
+        else:
+            # Light edge-preserving pre-clean removes ISO wall grain & gradient banding before sharpening
+            if not ai_ran:
+                clean = cv2.bilateralFilter(work, d=5, sigmaColor=18, sigmaSpace=18)
+                work = cv2.addWeighted(clean, 0.45, work, 0.55, 0)
+            work = _soft_dynamic_range(work, blend=0.32)
+            work = _apply_clahe_lab(work, clip_limit=1.35, grid=8)
+            work = _multi_scale_clarity(
+                work,
+                clarity=0.22 if not ai_ran else 0.14,
+                micro_sharp=0.82 if not ai_ran else 0.45,
+            )
+            work = _apply_filmic_s_curve(work, contrast=0.15)
+            work = _apply_vibrance(work, 0.22)
     elif mode == "portrait":
         work, faces_detected = _portrait_face_refine(work)
-        work = _apply_clahe_lab(work, clip_limit=1.45, grid=8)
-        work = _luma_unsharp(work, amount=0.55 if not ai_ran else 0.35, radius=1.2, threshold=3)
-        work = _apply_vibrance(work, 0.14)
+        work = _soft_dynamic_range(work, blend=0.28)
+        work = _apply_clahe_lab(work, clip_limit=1.5, grid=8)
+        work = _multi_scale_clarity(
+            work,
+            clarity=0.18 if not ai_ran else 0.10,
+            micro_sharp=0.72 if not ai_ran else 0.38,
+        )
+        work = _apply_vibrance(work, 0.18)
         if faces_detected > 0:
             engine_tags.append(f"Face Refine ({faces_detected} face{'s' if faces_detected > 1 else ''})")
     elif mode == "night":
-        # Gentle local contrast AFTER neural cleanup so dark skies stay clean
-        work = _apply_clahe_lab(work, clip_limit=1.55, grid=8)
-        work = _luma_unsharp(work, amount=0.55 if not ai_ran else 0.32, radius=1.3, threshold=3)
+        work = _apply_clahe_lab(work, clip_limit=1.6, grid=8)
+        work = _multi_scale_clarity(
+            work,
+            clarity=0.20 if not ai_ran else 0.12,
+            micro_sharp=0.72 if not ai_ran else 0.36,
+        )
         work = _apply_filmic_s_curve(work, contrast=0.14)
-        work = _apply_vibrance(work, 0.22)
+        work = _apply_vibrance(work, 0.24)
     elif mode == "old_restore":
         work = _apply_clahe_lab(work, clip_limit=1.9, grid=8)
-        work = _luma_unsharp(work, amount=0.60 if not ai_ran else 0.38, radius=1.25, threshold=2)
+        work = _multi_scale_clarity(
+            work,
+            clarity=0.24 if not ai_ran else 0.14,
+            micro_sharp=0.80 if not ai_ran else 0.42,
+        )
         work = _apply_vibrance(work, 0.28)
     elif mode == "denoise":
+        work = _soft_dynamic_range(work, blend=0.25)
         work = _apply_clahe_lab(work, clip_limit=1.5, grid=8)
-        work = _luma_unsharp(work, amount=0.70, radius=1.4, threshold=3)
-        work = _apply_vibrance(work, 0.10)
+        work = _multi_scale_clarity(work, clarity=0.18, micro_sharp=0.82)
+        work = _apply_vibrance(work, 0.12)
     elif mode == "color":
+        work = _soft_dynamic_range(work, blend=0.35)
         work = _apply_clahe_lab(work, clip_limit=2.1, grid=8)
         work = _apply_filmic_s_curve(work, contrast=0.28)
-        work = _apply_vibrance(work, 0.42)
-        work = _luma_unsharp(work, amount=0.55, radius=1.3, threshold=2)
+        work = _apply_vibrance(work, 0.44)
+        work = _multi_scale_clarity(work, clarity=0.22, micro_sharp=0.70)
 
     # If Auto mode detected faces inside a night/old photo, also polish the face gently
     if extra_face_refine and faces_detected == 0:
@@ -513,7 +604,7 @@ def enhance_photo(
         )
 
     # Wink-style Strength Blend (0-100%)
-    report(90, f"Blending enhancement strength ({int(strength)}%)")
+    report(90, f"Finishing ({int(strength)}% strength)")
     out_h, out_w = work.shape[:2]
     if strength < 99.5:
         orig_matched = (
