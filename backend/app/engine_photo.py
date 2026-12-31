@@ -161,14 +161,60 @@ def _luma_unsharp(bgr: np.ndarray, amount: float = 0.7, radius: float = 1.2, thr
     return cv2.cvtColor(cv2.merge([sharpened, a, b]), cv2.COLOR_LAB2BGR)
 
 
-def _silky_edge_polish(bgr: np.ndarray, smooth_mix: float = 0.58) -> np.ndarray:
+def _silky_edge_polish(bgr: np.ndarray, smooth_mix: float = 0.35) -> np.ndarray:
     """
-    Domain-transform edge-preserving smoothing (Wink-style silky clean surfaces & smooth anti-aliased edges).
-    Melts away JPEG mosquito noise and jagged pixel stair-stepping while keeping boundaries intact.
+    Light domain-transform smoothing that melts away JPEG fuzz on flat surfaces
+    (paint, sky, skin) while leaving real textures & sharp boundaries intact.
     """
-    # Recursive edge-preserving filter creates velvety smooth gradients & clean curved edges
-    smooth = cv2.edgePreservingFilter(bgr, flags=cv2.RECURS_FILTER, sigma_s=38, sigma_r=0.22)
+    smooth = cv2.edgePreservingFilter(bgr, flags=cv2.RECURS_FILTER, sigma_s=28, sigma_r=0.14)
     return cv2.addWeighted(smooth, smooth_mix, bgr, 1.0 - smooth_mix, 0)
+
+
+def _edge_aware_detail_boost(
+    bgr: np.ndarray,
+    *,
+    detail_mix: float = 0.55,
+    texture_gain: float = 0.85,
+    preserve_brightness: bool = True,
+) -> np.ndarray:
+    """
+    Edge-aware fine detail enhancement (smooth boundaries + rich, popping real textures!):
+    1) cv2.detailEnhance amplifies real micro-textures (badges, brick, fabric, foliage, hair, lettering)
+       without creating harsh black/white halo rings along strong edges.
+    2) Bilateral luminance detail extraction (L - bilateral(L)) boosts fine internal detail while
+       mathematically staying near-zero across strong curved edges (keeps edges silky smooth!).
+    """
+    orig_ref = bgr
+    out = bgr
+
+    # Stage 1: Domain-transform edge-aware detail enhancement (zero haloing on strong edges, shadow-safe)
+    if detail_mix > 0.01:
+        detailed = cv2.detailEnhance(out, sigma_s=12, sigma_r=0.14)
+        lab_orig = cv2.cvtColor(out, cv2.COLOR_BGR2LAB)
+        lab_det = cv2.cvtColor(detailed, cv2.COLOR_BGR2LAB)
+        l_orig_f = lab_orig[:, :, 0].astype(np.float32)
+        l_det_f = lab_det[:, :, 0].astype(np.float32)
+        # Protect deep shadows (dark shirts/walls) from amplifying sensor grain while popping lit details
+        shadow_guard = np.clip((l_orig_f - 22.0) / 38.0, 0.25, 1.0)
+        eff_mix = detail_mix * shadow_guard
+        l_blend = np.clip(l_det_f * eff_mix + l_orig_f * (1.0 - eff_mix), 0, 255).astype(np.uint8)
+        out = cv2.cvtColor(cv2.merge([l_blend, lab_orig[:, :, 1], lab_orig[:, :, 2]]), cv2.COLOR_LAB2BGR)
+
+    # Stage 2: Edge-aware bilateral texture pop (boosts fine textures, skips flat noise & hard halos)
+    if texture_gain > 0.01:
+        lab = cv2.cvtColor(out, cv2.COLOR_BGR2LAB)
+        l, a, b = cv2.split(lab)
+        lf = l.astype(np.float32)
+        base = cv2.bilateralFilter(l, d=7, sigmaColor=24, sigmaSpace=24).astype(np.float32)
+        tex = np.clip(lf - base, -16.0, 16.0)
+        gate = np.clip((np.abs(tex) - 2.5) / 4.0, 0.0, 1.0)
+        shadow_guard = np.clip((lf - 22.0) / 38.0, 0.20, 1.0)
+        l_pop = np.clip(lf + texture_gain * tex * gate * shadow_guard, 0, 255).astype(np.uint8)
+        out = cv2.cvtColor(cv2.merge([l_pop, a, b]), cv2.COLOR_LAB2BGR)
+
+    if preserve_brightness:
+        out = _preserve_exposure(out, orig_ref)
+    return out
 
 
 def _multi_scale_clarity(
@@ -189,14 +235,12 @@ def _multi_scale_clarity(
     lf = l.astype(np.float32)
     orig_mean = float(np.mean(lf))
 
-    # Stage 1: Gentle broad local depth (smooth rolloff, zero crunchy edges)
     if clarity > 0.01:
         med_sigma = 4.5 * res_factor
         med_blur = cv2.GaussianBlur(lf, (0, 0), sigmaX=med_sigma, sigmaY=med_sigma)
         med_detail = np.clip(lf - med_blur, -14.0, 14.0)
         lf = np.clip(lf + clarity * med_detail, 0, 255)
 
-    # Stage 2: Soft, tightly clamped edge definition (no harsh dark/bright halos even at 5x zoom)
     if micro_sharp > 0.01:
         fine_sigma = 1.25 * (0.75 + 0.25 * res_factor)
         fine_blur = cv2.GaussianBlur(lf, (0, 0), sigmaX=fine_sigma, sigmaY=fine_sigma)
@@ -565,32 +609,33 @@ def enhance_photo(
 
     if mode == "ai_uhd":
         if has_dense_text:
-            # Smooth anti-aliased text cleanup with gentle definition
-            work = _silky_edge_polish(work, smooth_mix=0.35)
-            work = _multi_scale_clarity(work, clarity=0.14, micro_sharp=0.40, preserve_brightness=True)
+            # Smooth anti-aliased text cleanup + crisp readable fine detail
+            work = _silky_edge_polish(work, smooth_mix=0.22)
+            work = _edge_aware_detail_boost(work, detail_mix=0.35, texture_gain=0.65, preserve_brightness=True)
             work = _apply_vibrance(work, 0.08)
         else:
-            # Wink-style silky smooth edge polish: melts JPEG noise & jagged edges before soft definition
+            # 1) Lightly clean flat-surface JPEG noise (smooth paint/sky/edges)
             if not ai_ran:
-                work = _silky_edge_polish(work, smooth_mix=0.62)
-            else:
-                work = _silky_edge_polish(work, smooth_mix=0.25)
-            work = _multi_scale_clarity(
+                work = _silky_edge_polish(work, smooth_mix=0.32)
+            # 2) Rich edge-aware fine detail pop (enhances textures, badges, fabric, hair, masonry without crunchy halos!)
+            work = _edge_aware_detail_boost(
                 work,
-                clarity=0.24 if not ai_ran else 0.14,
-                micro_sharp=0.38 if not ai_ran else 0.22,
+                detail_mix=0.62 if not ai_ran else 0.35,
+                texture_gain=0.95 if not ai_ran else 0.48,
                 preserve_brightness=True,
             )
-            work = _apply_filmic_s_curve(work, contrast=0.08)
-            work = _apply_vibrance(work, 0.15)
+            # 3) Subtle broad local depth + natural color richness (zero brightness drift)
+            work = _multi_scale_clarity(work, clarity=0.22 if not ai_ran else 0.12, micro_sharp=0.22, preserve_brightness=True)
+            work = _apply_filmic_s_curve(work, contrast=0.09)
+            work = _apply_vibrance(work, 0.16)
             work = _preserve_exposure(work, orig_bgr)
     elif mode == "portrait":
         work, faces_detected = _portrait_face_refine(work)
-        work = _silky_edge_polish(work, smooth_mix=0.52 if not ai_ran else 0.25)
-        work = _multi_scale_clarity(
+        work = _silky_edge_polish(work, smooth_mix=0.30 if not ai_ran else 0.18)
+        work = _edge_aware_detail_boost(
             work,
-            clarity=0.18 if not ai_ran else 0.10,
-            micro_sharp=0.32 if not ai_ran else 0.18,
+            detail_mix=0.42 if not ai_ran else 0.25,
+            texture_gain=0.65 if not ai_ran else 0.35,
             preserve_brightness=True,
         )
         work = _apply_vibrance(work, 0.14)
