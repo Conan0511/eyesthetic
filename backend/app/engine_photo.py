@@ -161,30 +161,62 @@ def _luma_unsharp(bgr: np.ndarray, amount: float = 0.7, radius: float = 1.2, thr
     return cv2.cvtColor(cv2.merge([sharpened, a, b]), cv2.COLOR_LAB2BGR)
 
 
-def _multi_scale_clarity(bgr: np.ndarray, clarity: float = 0.25, micro_sharp: float = 0.65) -> np.ndarray:
+def _multi_scale_clarity(
+    bgr: np.ndarray,
+    clarity: float = 0.25,
+    micro_sharp: float = 0.65,
+    preserve_brightness: bool = True,
+) -> np.ndarray:
     """
-    Lightroom/Wink-style two-stage native clarity:
-    1) Wide soft local contrast boost (adds 3D pop & removes atmospheric haze without haloing small text).
-    2) Fine luminance micro-sharpening (makes fine text, eyes, hair, and edges razor-sharp).
+    Resolution-aware Wink-style optical clarity & de-blur (preserves original exposure!):
+    - Automatically scales sharpening radii to the photo's megapixel resolution so a 12MP iPhone/Facebook
+      photo looks visibly crisper BOTH at normal screen view AND at 100% zoom, without brightening the scene.
     """
+    h, w = bgr.shape[:2]
+    # Scale radius proportionally for >1200px photos (capped cleanly so halos never form)
+    res_factor = min(2.6, max(1.0, max(h, w) / 1350.0))
+
     lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
     l, a, b = cv2.split(lab)
     lf = l.astype(np.float32)
+    orig_mean = float(np.mean(lf))
 
-    # Stage 1: Mid-frequency clarity (soft large sigma, clamped so edges never get dark rings)
+    # Stage 1: Medium-scale texture structure (visible at normal screen viewing distance, zero-mean)
     if clarity > 0.01:
-        wide_blur = cv2.GaussianBlur(lf, (0, 0), sigmaX=12.0, sigmaY=12.0)
-        mid_detail = np.clip(lf - wide_blur, -28.0, 28.0)
-        lf = np.clip(lf + clarity * mid_detail, 0, 255)
+        med_sigma = 2.8 * res_factor
+        med_blur = cv2.GaussianBlur(lf, (0, 0), sigmaX=med_sigma, sigmaY=med_sigma)
+        med_detail = np.clip(lf - med_blur, -22.0, 22.0)
+        med_gate = np.clip((np.abs(med_detail) - 3.0) / 5.0, 0.0, 1.0)
+        lf = np.clip(lf + clarity * med_detail * med_gate, 0, 255)
 
-    # Stage 2: Fine micro-edge sharpness (high noise gate keeps walls, skies & smooth UI gradients silky clean!)
+    # Stage 2: Fine edge de-blur & crispness (makes text, eyes, hair, and fine textures razor-sharp)
     if micro_sharp > 0.01:
-        fine_blur = cv2.GaussianBlur(lf, (0, 0), sigmaX=1.05, sigmaY=1.05)
+        fine_sigma = 1.0 * (0.7 + 0.3 * res_factor)
+        fine_blur = cv2.GaussianBlur(lf, (0, 0), sigmaX=fine_sigma, sigmaY=fine_sigma)
         fine_detail = lf - fine_blur
-        gate = np.clip((np.abs(fine_detail) - 4.5) / 6.5, 0.0, 1.0)
+        gate = np.clip((np.abs(fine_detail) - 4.0) / 6.0, 0.0, 1.0)
         lf = np.clip(lf + micro_sharp * fine_detail * gate, 0, 255)
 
+    # Lock average luminance so normal enhancement NEVER artificially brightens the photo
+    if preserve_brightness:
+        drift = float(np.mean(lf)) - orig_mean
+        if abs(drift) > 0.15:
+            lf = np.clip(lf - drift, 0, 255)
+
     return cv2.cvtColor(cv2.merge([lf.astype(np.uint8), a, b]), cv2.COLOR_LAB2BGR)
+
+
+def _preserve_exposure(enhanced_bgr: np.ndarray, ref_bgr: np.ndarray) -> np.ndarray:
+    """Keep the enhanced photo's overall brightness faithful to the original photo."""
+    ref_lab = cv2.cvtColor(ref_bgr, cv2.COLOR_BGR2LAB)
+    enh_lab = cv2.cvtColor(enhanced_bgr, cv2.COLOR_BGR2LAB)
+    ref_mean = float(np.mean(ref_lab[:, :, 0]))
+    enh_l = enh_lab[:, :, 0].astype(np.float32)
+    drift = float(np.mean(enh_l)) - ref_mean
+    if abs(drift) > 0.25:
+        enh_lab[:, :, 0] = np.clip(enh_l - drift, 0, 255).astype(np.uint8)
+        return cv2.cvtColor(enh_lab, cv2.COLOR_LAB2BGR)
+    return enhanced_bgr
 
 
 def _soft_dynamic_range(bgr: np.ndarray, blend: float = 0.35) -> np.ndarray:
@@ -527,34 +559,34 @@ def enhance_photo(
 
     if mode == "ai_uhd":
         if has_dense_text:
-            # Text-safe super crisp clarity: keeps letters razor-sharp and ultra-readable!
-            work = _soft_dynamic_range(work, blend=0.22)
-            work = _multi_scale_clarity(work, clarity=0.14, micro_sharp=0.85)
-            work = _apply_vibrance(work, 0.14)
+            # Text-safe super crisp clarity: zero brightness shift, razor-sharp letters!
+            work = _multi_scale_clarity(work, clarity=0.22, micro_sharp=0.95, preserve_brightness=True)
+            work = _apply_vibrance(work, 0.08)
         else:
-            # Light edge-preserving pre-clean removes ISO wall grain & gradient banding before sharpening
+            # Clean JPEG compression artifacts/grain gently BEFORE resolution-aware detail sharpening
             if not ai_ran:
-                clean = cv2.bilateralFilter(work, d=5, sigmaColor=18, sigmaSpace=18)
-                work = cv2.addWeighted(clean, 0.45, work, 0.55, 0)
-            work = _soft_dynamic_range(work, blend=0.32)
-            work = _apply_clahe_lab(work, clip_limit=1.35, grid=8)
+                clean = cv2.bilateralFilter(work, d=7, sigmaColor=22, sigmaSpace=22)
+                work = cv2.addWeighted(clean, 0.50, work, 0.50, 0)
+            # Pure optical clarity & texture crispness — NO brightness boosting or washed shadows!
             work = _multi_scale_clarity(
                 work,
-                clarity=0.22 if not ai_ran else 0.14,
-                micro_sharp=0.82 if not ai_ran else 0.45,
+                clarity=0.48 if not ai_ran else 0.22,
+                micro_sharp=1.15 if not ai_ran else 0.55,
+                preserve_brightness=True,
             )
-            work = _apply_filmic_s_curve(work, contrast=0.15)
-            work = _apply_vibrance(work, 0.22)
+            work = _apply_filmic_s_curve(work, contrast=0.10)
+            work = _apply_vibrance(work, 0.16)
+            work = _preserve_exposure(work, orig_bgr)
     elif mode == "portrait":
         work, faces_detected = _portrait_face_refine(work)
-        work = _soft_dynamic_range(work, blend=0.28)
-        work = _apply_clahe_lab(work, clip_limit=1.5, grid=8)
         work = _multi_scale_clarity(
             work,
-            clarity=0.18 if not ai_ran else 0.10,
-            micro_sharp=0.72 if not ai_ran else 0.38,
+            clarity=0.30 if not ai_ran else 0.15,
+            micro_sharp=0.85 if not ai_ran else 0.42,
+            preserve_brightness=True,
         )
-        work = _apply_vibrance(work, 0.18)
+        work = _apply_vibrance(work, 0.15)
+        work = _preserve_exposure(work, orig_bgr)
         if faces_detected > 0:
             engine_tags.append(f"Face Refine ({faces_detected} face{'s' if faces_detected > 1 else ''})")
     elif mode == "night":
