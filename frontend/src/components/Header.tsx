@@ -1,5 +1,5 @@
 import React from "react";
-import { History, Settings, Smartphone } from "lucide-react";
+import { History, Settings } from "lucide-react";
 import type { Capabilities } from "../types";
 
 interface HeaderProps {
@@ -13,77 +13,57 @@ interface HeaderProps {
 
 export const Header: React.FC<HeaderProps> = ({
   historyCount,
-  inStudio,
   onGoHome,
   onOpenHistory,
   onOpenSettings,
 }) => {
   return (
-    <header className="sticky top-0 z-30 h-14 bg-white/90 backdrop-blur-md border-b border-[#eae9e5]">
-      <div className="max-w-[1260px] mx-auto px-5 sm:px-8 h-full flex items-center justify-between gap-4">
-        {/* Precision Wordmark */}
+    <header className="sticky top-0 z-30 h-16 bg-white/90 backdrop-blur-md">
+      <div className="max-w-6xl mx-auto px-5 sm:px-8 h-full flex items-center justify-between">
         <button
           type="button"
           onClick={onGoHome}
-          className="flex items-center gap-2.5 group text-left"
+          className="flex items-center gap-2.5 group"
         >
-          <span className="w-7 h-7 rounded-lg bg-[#0d0d0d] flex items-center justify-center group-hover:scale-105 transition">
+          <span className="w-8 h-8 rounded-xl bg-[#0d0d0d] flex items-center justify-center group-hover:scale-105 transition">
             <svg viewBox="0 0 28 28" className="w-4 h-4">
               <path
                 d="M3 14 C7.5 7.5, 20.5 7.5, 25 14 C20.5 20.5, 7.5 20.5, 3 14 Z"
                 fill="none"
                 stroke="#ffffff"
-                strokeWidth="2.1"
+                strokeWidth="2.2"
                 strokeLinejoin="round"
               />
               <circle cx="14" cy="14" r="3.4" fill="#ffffff" />
             </svg>
           </span>
-          <span className="text-[15px] font-semibold tracking-[-0.02em] text-[#0d0d0d]">
+          <span className="text-lg font-semibold tracking-tight text-[#0d0d0d]">
             Eyesthetic
           </span>
-          {inStudio && (
-            <span className="hidden sm:inline-block font-mono-tech text-[10px] uppercase tracking-[0.12em] text-[#8a8a8a] pl-2 border-l border-[#e5e4e0]">
-              Studio
-            </span>
-          )}
         </button>
 
-        {/* Quiet Editorial Navigation */}
-        <nav className="flex items-center gap-1 sm:gap-2">
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-[#555555] hover:text-[#0d0d0d] hover:bg-[#f4f3f0] transition"
-            title="Connect from your iPhone 11"
-          >
-            <Smartphone className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">iPhone</span>
-          </button>
-
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={onOpenHistory}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-[#555555] hover:text-[#0d0d0d] hover:bg-[#f4f3f0] transition"
+            className="relative p-2.5 rounded-full text-[#333333] hover:bg-[#f3f2ef] transition"
+            title="Saved"
           >
-            <History className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Library</span>
+            <History className="w-5 h-5" />
             {historyCount > 0 && (
-              <span className="font-mono-tech text-[10px] px-1.5 py-0.2 rounded-full bg-[#0d0d0d] text-white leading-4">
-                {historyCount}
-              </span>
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#0d0d0d]" />
             )}
           </button>
 
           <button
             type="button"
             onClick={onOpenSettings}
-            className="p-2 rounded-full text-[#555555] hover:text-[#0d0d0d] hover:bg-[#f4f3f0] transition"
-            title="Settings"
+            className="p-2.5 rounded-full text-[#333333] hover:bg-[#f3f2ef] transition"
+            title="iPhone & Settings"
           >
-            <Settings className="w-4 h-4" />
+            <Settings className="w-5 h-5" />
           </button>
-        </nav>
+        </div>
       </div>
     </header>
   );
