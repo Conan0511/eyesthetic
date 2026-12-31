@@ -12,6 +12,8 @@ backend/outputs/*
 !backend/outputs/.gitkeep
 backend/jobs_db.json
 backend/bin/realesrgan/
+backend/bin/cloudflared
+backend/.public_url
 
 # Build outputs
 frontend/dist/

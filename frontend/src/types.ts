@@ -78,6 +78,7 @@ export interface Capabilities {
   gpu_name: string;
   lan_ip: string;
   lan_url: string;
+  public_url?: string | null;
   supported_photo_formats: string[];
   supported_video_formats: string[];
   modes: ModeInfo[];

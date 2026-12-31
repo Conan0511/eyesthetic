@@ -69,6 +69,15 @@ def health() -> Dict[str, Any]:
     return {"ok": True, "app": "Eyesthetic"}
 
 
+def _read_public_url() -> Optional[str]:
+    pub_file = Path(__file__).resolve().parent.parent / ".public_url"
+    if pub_file.exists():
+        val = pub_file.read_text(encoding="utf-8").strip()
+        if val.startswith("http"):
+            return val
+    return None
+
+
 @app.get("/api/capabilities")
 def capabilities() -> Dict[str, Any]:
     lan_ip = _get_lan_ip()
@@ -79,6 +88,7 @@ def capabilities() -> Dict[str, Any]:
         "gpu_name": _detect_gpu_name(),
         "lan_ip": lan_ip,
         "lan_url": f"http://{lan_ip}:5173",
+        "public_url": _read_public_url(),
         "supported_photo_formats": sorted(PHOTO_EXTS),
         "supported_video_formats": sorted(VIDEO_EXTS),
         "modes": [

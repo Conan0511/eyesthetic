@@ -211,7 +211,10 @@ export const App: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => setSettingsOpen(true)}
+            onClick={() => {
+              fetchCapabilities().then(setCapabilities).catch(() => {});
+              setSettingsOpen(true);
+            }}
             className="p-2.5 rounded-full bg-[#0d101b]/70 hover:bg-white/15 backdrop-blur-md border border-white/12 text-white/85 transition"
             title="iPhone & Settings"
           >

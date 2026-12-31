@@ -8,6 +8,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     host: true, // Exposes on LAN so iPhone 11 can connect over Wi-Fi!
+    allowedHosts: true, // Allows HTTPS tunnel domains (e.g. trycloudflare.com) for iPhone access anywhere
     port: Number(process.env.PORT || 5173),
     strictPort: true,
     proxy: {

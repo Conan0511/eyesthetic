@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PUB_FILE="$ROOT_DIR/backend/.public_url"
+WEB_PORT="${PORT:-5173}"
+
+cleanup() {
+  rm -f "$PUB_FILE"
+}
+trap cleanup EXIT INT TERM
+
+echo "Starting instant HTTPS tunnel for Eyesthetic (port ${WEB_PORT})..."
+
+if [ -x "$ROOT_DIR/backend/bin/cloudflared" ]; then
+  "$ROOT_DIR/backend/bin/cloudflared" tunnel --no-autoupdate --url "http://127.0.0.1:${WEB_PORT}" 2>&1 | while IFS= read -r line; do
+    echo "$line"
+    if [[ "$line" =~ (https://[a-zA-Z0-9.-]+\.trycloudflare\.com) ]]; then
+      echo "${BASH_REMATCH[1]}" > "$PUB_FILE"
+      echo ""
+      echo "========================================================"
+      echo "  IPHONE HTTPS LINK: ${BASH_REMATCH[1]}"
+      echo "========================================================"
+    fi
+  done
+else
+  # Instant zero-download SSH HTTPS tunnel via localhost.run
+  ssh -o StrictHostKeyChecking=no \
+      -o ServerAliveInterval=30 \
+      -o ExitOnForwardFailure=yes \
+      -R "80:127.0.0.1:${WEB_PORT}" \
+      nokey@localhost.run 2>&1 | while IFS= read -r line; do
+    echo "$line"
+    if [[ "$line" =~ (https://[a-zA-Z0-9.-]+\.lhr\.life) ]]; then
+      echo "${BASH_REMATCH[1]}" > "$PUB_FILE"
+      echo ""
+      echo "========================================================"
+      echo "  IPHONE HTTPS LINK: ${BASH_REMATCH[1]}"
+      echo "========================================================"
+    fi
+  done
+fi
