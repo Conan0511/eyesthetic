@@ -3,9 +3,9 @@
 @layer base {
   html,
   body {
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
-    background-color: #ffffff;
-    color: #0d0d0d;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+    background-color: #f5f0e8;
+    color: #1e1916;
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
   }
@@ -13,67 +13,62 @@
   .font-serif-editorial {
     font-family: "Instrument Serif", Georgia, "Times New Roman", serif;
   }
-
-  .font-mono-tech {
-    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  }
 }
 
-/* Precision hairline slider (VSCO / Lightroom / Apple inspired) */
+/* Warm Golden-Hour Atelier Canvas (archival linen + soft amber/terracotta light wash) */
+.atelier-bg {
+  background-color: #f5f0e8;
+  background-image:
+    radial-gradient(ellipse 68% 55% at 82% 18%, rgba(217, 155, 56, 0.16) 0%, transparent 65%),
+    radial-gradient(ellipse 60% 50% at 14% 86%, rgba(200, 90, 50, 0.11) 0%, transparent 62%),
+    radial-gradient(ellipse 45% 40% at 50% 45%, rgba(255, 252, 247, 0.65) 0%, transparent 70%);
+}
+
+/* Warm tactile range slider with Terracotta handle */
 input[type="range"].studio-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 2px;
+  height: 3px;
   border-radius: 9999px;
-  background: #d6d3ce;
+  background: #ded6ca;
   outline: none;
 }
 
 input[type="range"].studio-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 15px;
-  height: 15px;
+  width: 17px;
+  height: 17px;
   border-radius: 9999px;
-  background: #0d0d0d;
-  border: 2px solid #ffffff;
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.28);
+  background: #c85a32;
+  border: 2.5px solid #fcfbf8;
+  box-shadow: 0 2px 8px rgba(200, 90, 50, 0.4);
   cursor: pointer;
-  transition: transform 0.14s ease;
+  transition: transform 0.14s ease, background-color 0.14s ease;
 }
 
 input[type="range"].studio-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.18);
+  transform: scale(1.16);
+  background: #b04822;
 }
 
 input[type="range"].studio-slider::-moz-range-thumb {
-  width: 15px;
-  height: 15px;
+  width: 17px;
+  height: 17px;
   border-radius: 9999px;
-  background: #0d0d0d;
-  border: 2px solid #ffffff;
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.28);
+  background: #c85a32;
+  border: 2.5px solid #fcfbf8;
+  box-shadow: 0 2px 8px rgba(200, 90, 50, 0.4);
   cursor: pointer;
 }
 
-/* Quiet museum-grade neutral studio mat */
+/* Rich Espresso Darkroom Lightbox Mat (makes photo colors & highlights pop!) */
 .studio-mat {
-  background-color: #f3f2ef;
+  background-color: #1b1714;
+  background-image: radial-gradient(circle at 50% 35%, #27211d 0%, #171310 100%);
 }
 
-/* Subtle checkerboard for transparent PNGs */
-.checker-bg {
-  background-color: #f3f2ef;
-  background-image:
-    linear-gradient(45deg, #e7e5e0 25%, transparent 25%),
-    linear-gradient(-45deg, #e7e5e0 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #e7e5e0 75%),
-    linear-gradient(-45deg, transparent 75%, #e7e5e0 75%);
-  background-size: 16px 16px;
-  background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
-}
-
-/* Sleek vertical scan-line animation during AI processing */
+/* Luminous warm amber scan beam during enhancement */
 @keyframes scanSweep {
   0% {
     left: 0%;
@@ -96,10 +91,10 @@ input[type="range"].studio-slider::-moz-range-thumb {
   top: 0;
   bottom: 0;
   width: 2px;
-  background: #ffffff;
+  background: #f5d08a;
   box-shadow:
-    0 0 24px 4px rgba(255, 255, 255, 0.9),
-    0 0 60px 12px rgba(255, 255, 255, 0.45);
+    0 0 22px 4px rgba(217, 155, 56, 0.85),
+    0 0 55px 12px rgba(200, 90, 50, 0.4);
   animation: scanSweep 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 

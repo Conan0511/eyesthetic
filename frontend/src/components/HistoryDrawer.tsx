@@ -21,17 +21,14 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
-      <div className="fixed inset-0 bg-black/25 backdrop-blur-[2px]" onClick={onClose} />
-      <aside className="relative z-10 w-full max-w-md bg-white border-l border-[#eae9e5] h-full flex flex-col shadow-2xl">
-        <div className="px-6 h-14 border-b border-[#eae9e5] flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <h2 className="text-sm font-semibold text-[#0d0d0d]">Library</h2>
-            <span className="font-mono-tech text-[11px] text-[#8a8a8a]">{jobs.length}</span>
-          </div>
+      <div className="fixed inset-0 bg-[#1e1916]/35 backdrop-blur-[2px]" onClick={onClose} />
+      <aside className="relative z-10 w-full max-w-md bg-[#fcfbf8] border-l border-[#e4ddd2] h-full flex flex-col shadow-2xl">
+        <div className="px-6 h-16 border-b border-[#ece5da] flex items-center justify-between">
+          <h2 className="text-base font-semibold text-[#1e1916]">Saved</h2>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-[#f3f2ef] text-[#555555]"
+            className="p-2 rounded-full hover:bg-[#efe8dc] text-[#5c524b]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -39,8 +36,8 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
 
         <div className="flex-1 overflow-y-auto p-4 space-y-2">
           {jobs.length === 0 ? (
-            <div className="text-center py-24 text-xs text-[#8a8a8a]">
-              Your enhanced photos and videos will appear here.
+            <div className="text-center py-24 text-sm text-[#8a7d72]">
+              No saved items yet.
             </div>
           ) : (
             jobs.map((job) => (
@@ -50,9 +47,9 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                   onSelectJob(job);
                   onClose();
                 }}
-                className="group cursor-pointer flex items-center gap-3 p-2.5 rounded-xl hover:bg-[#f7f6f3] border border-transparent hover:border-[#eae9e5] transition"
+                className="group cursor-pointer flex items-center gap-3 p-2.5 rounded-2xl hover:bg-[#f3ece1] border border-transparent hover:border-[#e4ddd2] transition"
               >
-                <div className="w-14 h-14 rounded-lg overflow-hidden bg-[#f3f2ef] border border-[#eae9e5] shrink-0 flex items-center justify-center">
+                <div className="w-14 h-14 rounded-xl overflow-hidden bg-[#1e1916] shrink-0 flex items-center justify-center">
                   {job.media_type === "photo" ? (
                     <img
                       src={job.output_url || job.input_url}
@@ -60,25 +57,17 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <Film className="w-5 h-5 text-[#666666]" />
+                    <Film className="w-5 h-5 text-[#f5f0e8]" />
                   )}
                 </div>
 
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs font-medium text-[#0d0d0d] truncate">
+                  <p className="text-sm font-medium text-[#1e1916] truncate">
                     {job.original_filename}
                   </p>
-                  <div className="flex items-center gap-2 mt-1 font-mono-tech text-[10px] uppercase tracking-[0.06em] text-[#8a8a8a]">
-                    <span>{job.settings.mode.replace("_", " ")}</span>
-                    {job.output_meta?.width && (
-                      <>
-                        <span>·</span>
-                        <span>
-                          {job.output_meta.width}×{job.output_meta.height}
-                        </span>
-                      </>
-                    )}
-                  </div>
+                  <p className="text-xs text-[#8a7d72] capitalize mt-0.5">
+                    {job.settings.mode.replace("_", " ")}
+                  </p>
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
@@ -87,10 +76,10 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                       href={job.output_url}
                       download
                       onClick={(e) => e.stopPropagation()}
-                      className="p-1.5 rounded-full hover:bg-[#0d0d0d] hover:text-white text-[#666666] transition"
-                      title="Download"
+                      className="p-2 rounded-full hover:bg-[#c85a32] hover:text-white text-[#5c524b] transition"
+                      title="Save"
                     >
-                      <Download className="w-3.5 h-3.5" />
+                      <Download className="w-4 h-4" />
                     </a>
                   )}
                   <button
@@ -99,10 +88,10 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                       e.stopPropagation();
                       onDeleteJob(job.id);
                     }}
-                    className="p-1.5 rounded-full hover:bg-red-50 hover:text-red-600 text-[#999999] transition"
+                    className="p-2 rounded-full hover:bg-[#fbeae5] hover:text-[#c85a32] text-[#8a7d72] transition"
                     title="Delete"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
               </div>

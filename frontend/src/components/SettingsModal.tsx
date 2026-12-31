@@ -36,81 +36,49 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-black/30 backdrop-blur-[2px]" onClick={onClose} />
-      <div className="relative z-10 w-full max-w-md rounded-2xl bg-white border border-[#eae9e5] shadow-2xl overflow-hidden">
-        <div className="px-6 h-14 border-b border-[#eae9e5] flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-[#0d0d0d]">iPhone Access & Settings</h2>
+      <div className="fixed inset-0 bg-[#1e1916]/40 backdrop-blur-[2px]" onClick={onClose} />
+      <div className="relative z-10 w-full max-w-md rounded-3xl bg-[#fcfbf8] border border-[#e4ddd2] shadow-2xl overflow-hidden">
+        <div className="px-6 h-16 border-b border-[#ece5da] flex items-center justify-between">
+          <h2 className="text-base font-semibold text-[#1e1916]">iPhone & Settings</h2>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-[#f3f2ef] text-[#555555]"
+            className="p-2 rounded-full hover:bg-[#efe8dc] text-[#5c524b]"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-6 space-y-6 max-h-[80vh] overflow-y-auto">
-          {/* iPhone Wi-Fi Link */}
+        <div className="p-6 space-y-6">
           <div className="space-y-2.5">
-            <span className="font-mono-tech text-[10px] uppercase tracking-[0.12em] text-[#8a8a8a]">
-              Open on iPhone 11 (Same Wi-Fi)
-            </span>
-            <p className="text-xs text-[#555555] leading-relaxed">
-              Open Safari on your iPhone and go to this link. Tap{" "}
-              <strong className="text-[#0d0d0d]">Share → Add to Home Screen</strong> to use
-              Eyesthetic full-screen.
+            <h3 className="text-sm font-semibold text-[#1e1916]">Open on iPhone 11</h3>
+            <p className="text-sm text-[#6f645b]">
+              Open this link in Safari on the same Wi-Fi, then tap{" "}
+              <strong className="text-[#1e1916]">Add to Home Screen</strong>.
             </p>
             <div className="flex items-center gap-2">
-              <code className="flex-1 px-3 py-2 rounded-lg bg-[#f7f6f3] border border-[#eae9e5] font-mono-tech text-xs text-[#0d0d0d] truncate">
+              <code className="flex-1 px-3.5 py-2.5 rounded-xl bg-[#f3ece1] border border-[#e4ddd2] text-sm text-[#1e1916] truncate">
                 {lanUrl}
               </code>
               <button
                 type="button"
                 onClick={handleCopy}
-                className="px-3.5 py-2 rounded-lg bg-[#0d0d0d] hover:bg-[#2a2a2a] text-white text-xs font-medium inline-flex items-center gap-1.5 transition"
+                className="px-4 py-2.5 rounded-xl bg-[#c85a32] hover:bg-[#b04822] text-[#fcfbf8] text-sm font-medium inline-flex items-center gap-1.5 transition"
               >
-                {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                 <span>{copied ? "Copied" : "Copy"}</span>
               </button>
             </div>
           </div>
 
-          {/* Local Hardware Specs */}
-          <div className="pt-5 border-t border-[#eae9e5] space-y-2.5">
-            <span className="font-mono-tech text-[10px] uppercase tracking-[0.12em] text-[#8a8a8a]">
-              Local Engine
-            </span>
-            <div className="grid grid-cols-2 gap-2.5 text-xs">
-              <div className="p-3 rounded-xl bg-[#faf9f7] border border-[#eae9e5]">
-                <div className="text-[10px] text-[#8a8a8a]">GPU</div>
-                <div className="text-[#0d0d0d] font-medium truncate mt-0.5">
-                  {capabilities?.gpu_name || "Detecting..."}
-                </div>
-              </div>
-              <div className="p-3 rounded-xl bg-[#faf9f7] border border-[#eae9e5]">
-                <div className="text-[10px] text-[#8a8a8a]">Neural AI</div>
-                <div className="text-[#0d0d0d] font-medium mt-0.5">
-                  {capabilities?.realesrgan_available ? "Vulkan Ready" : "Not Installed"}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Optional Cloud Key */}
-          <div className="pt-5 border-t border-[#eae9e5] space-y-2.5">
-            <span className="font-mono-tech text-[10px] uppercase tracking-[0.12em] text-[#8a8a8a]">
-              Optional Replicate API Key
-            </span>
-            <p className="text-xs text-[#666666]">
-              Only needed if you want cloud GPU processing for long 4K videos. Stored locally in
-              your browser.
-            </p>
+          <div className="pt-5 border-t border-[#ece5da] space-y-2.5">
+            <h3 className="text-sm font-semibold text-[#1e1916]">Cloud GPU Key (Optional)</h3>
             <input
               type="password"
-              placeholder="r8_xxxxxxxxxxxxxxxxxxxxxxxx"
+              placeholder="Replicate API token"
               value={draftToken}
               onChange={(e) => setDraftToken(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-lg bg-[#faf9f7] border border-[#e5e4e0] focus:border-[#0d0d0d] outline-none font-mono-tech text-xs text-[#0d0d0d]"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#f3ece1] border border-[#e4ddd2] focus:border-[#c85a32] outline-none text-sm text-[#1e1916]"
             />
             <div className="flex justify-end gap-2 pt-1">
               {draftToken && (
@@ -120,7 +88,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     setDraftToken("");
                     onSaveToken("");
                   }}
-                  className="px-3.5 py-2 rounded-full text-xs font-medium text-[#666666] hover:bg-[#f3f2ef]"
+                  className="px-4 py-2 rounded-full text-sm text-[#6f645b] hover:bg-[#efe8dc]"
                 >
                   Clear
                 </button>
@@ -131,7 +99,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onSaveToken(draftToken.trim());
                   onClose();
                 }}
-                className="px-5 py-2 rounded-full bg-[#0d0d0d] hover:bg-[#2a2a2a] text-xs font-medium text-white transition"
+                className="px-5 py-2 rounded-full bg-[#1e1916] hover:bg-[#c85a32] text-sm font-medium text-[#fcfbf8] transition"
               >
                 Save
               </button>

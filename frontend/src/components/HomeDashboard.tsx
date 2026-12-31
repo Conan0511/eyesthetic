@@ -73,39 +73,41 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         }}
       />
 
-      {/* Full-Page Drop Overlay */}
+      {/* Full-Page Warm Drop Overlay */}
       {windowDrag && (
-        <div className="fixed inset-0 z-50 bg-white/90 backdrop-blur-md flex items-center justify-center p-6 pointer-events-none">
-          <div className="w-full max-w-md aspect-[4/3] rounded-3xl border-2 border-dashed border-[#0d0d0d] bg-[#f7f6f3] flex flex-col items-center justify-center text-center p-8 gap-3">
-            <Upload className="w-9 h-9 text-[#0d0d0d]" />
-            <p className="text-2xl font-semibold tracking-tight text-[#0d0d0d]">
+        <div className="fixed inset-0 z-50 bg-[#f5f0e8]/92 backdrop-blur-md flex items-center justify-center p-6 pointer-events-none">
+          <div className="w-full max-w-md aspect-[4/3] rounded-[32px] border-2 border-dashed border-[#c85a32] bg-[#fcfbf8] flex flex-col items-center justify-center text-center p-8 gap-3 shadow-2xl">
+            <div className="w-14 h-14 rounded-2xl bg-[#c85a32]/12 text-[#c85a32] flex items-center justify-center">
+              <Upload className="w-7 h-7" />
+            </div>
+            <p className="text-2xl font-semibold tracking-tight text-[#1e1916]">
               Drop to Enhance
             </p>
           </div>
         </div>
       )}
 
-      {/* ULTRA-CLEAN HERO: Big Title + 1 Big Button + Real Photo Showcase */}
+      {/* WARM ATELIER HERO — Clean, Uncluttered, Rich Color */}
       <section className="w-full max-w-6xl mx-auto px-5 sm:px-8 py-10 lg:py-16">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-center">
-          <div className="lg:col-span-5 space-y-8 text-center lg:text-left">
-            <h1 className="text-5xl sm:text-6xl font-semibold tracking-[-0.035em] text-[#0d0d0d] leading-[1.04]">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
+          <div className="lg:col-span-5 space-y-7 text-center lg:text-left">
+            <h1 className="text-5xl sm:text-6xl font-semibold tracking-[-0.035em] text-[#1e1916] leading-[1.03]">
               Enhance Photos{" "}
-              <span className="font-serif-editorial italic font-normal text-[56px] sm:text-[68px]">
+              <span className="font-serif-editorial italic font-normal text-[#c85a32] text-[58px] sm:text-[72px]">
                 &amp;
               </span>{" "}
               Videos.
             </h1>
 
-            <p className="text-base sm:text-lg text-[#666666] leading-relaxed max-w-sm mx-auto lg:mx-0">
+            <p className="text-base sm:text-lg text-[#6f645b] leading-relaxed max-w-sm mx-auto lg:mx-0">
               One tap. Instant clarity.
             </p>
 
-            <div>
+            <div className="pt-1">
               <button
                 type="button"
                 onClick={openPicker}
-                className="inline-flex items-center justify-center gap-3 px-9 py-4.5 rounded-full bg-[#0d0d0d] hover:bg-[#262626] active:scale-[0.98] text-white text-base font-medium shadow-[0_18px_36px_-14px_rgba(0,0,0,0.45)] transition cursor-pointer"
+                className="inline-flex items-center justify-center gap-3 px-9 py-4.5 rounded-full bg-[#c85a32] hover:bg-[#b04822] active:scale-[0.98] text-[#fcfbf8] text-base font-medium shadow-[0_18px_38px_-10px_rgba(200,90,50,0.5)] transition cursor-pointer"
               >
                 <Upload className="w-5 h-5" />
                 <span>Upload File</span>

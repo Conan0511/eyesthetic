@@ -209,7 +209,7 @@ export const CompareSlider: React.FC<CompareSliderProps> = ({
         ref={containerRef}
         onPointerDown={handleContainerPointerDown}
         onDoubleClick={handleDoubleClick}
-        className={`relative w-full h-[60vh] sm:h-[68vh] min-h-[340px] max-h-[760px] rounded-3xl overflow-hidden studio-mat select-none touch-none ${
+        className={`relative w-full h-[60vh] sm:h-[68vh] min-h-[340px] max-h-[760px] rounded-[28px] overflow-hidden studio-mat border border-[#e4ddd2] shadow-[0_24px_60px_-20px_rgba(30,25,22,0.28)] select-none touch-none ${
           zoom > 1
             ? dragMode === "pan"
               ? "cursor-grabbing"
@@ -267,7 +267,7 @@ export const CompareSlider: React.FC<CompareSliderProps> = ({
 
         {!holdOriginal && (
           <div
-            className="absolute top-0 bottom-0 w-[2px] bg-white shadow-[0_0_12px_rgba(0,0,0,0.4)] pointer-events-none"
+            className="absolute top-0 bottom-0 w-[2px] bg-[#fcfbf8] shadow-[0_0_14px_rgba(0,0,0,0.5)] pointer-events-none"
             style={{ left: `${activeSplit}%` }}
           >
             <div
@@ -276,7 +276,7 @@ export const CompareSlider: React.FC<CompareSliderProps> = ({
                 setDragMode("slider");
                 updatePosFromClientX(e.clientX);
               }}
-              className="pointer-events-auto cursor-ew-resize absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-10 h-10 rounded-full bg-white text-[#0d0d0d] shadow-[0_4px_18px_rgba(0,0,0,0.28)] flex items-center justify-center text-sm font-semibold gap-0.5 hover:scale-105 transition"
+              className="pointer-events-auto cursor-ew-resize absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-10 h-10 rounded-full bg-[#fcfbf8] text-[#c85a32] shadow-[0_6px_20px_rgba(0,0,0,0.35)] flex items-center justify-center text-sm font-bold gap-0.5 hover:scale-105 transition"
             >
               <span>‹</span>
               <span>›</span>
@@ -284,8 +284,8 @@ export const CompareSlider: React.FC<CompareSliderProps> = ({
           </div>
         )}
 
-        {/* Clean Icon-First Zoom Controls */}
-        <div className="absolute bottom-4 left-4 flex items-center gap-1 p-1 rounded-full bg-white/92 backdrop-blur-md shadow-[0_4px_16px_rgba(0,0,0,0.12)]">
+        {/* Warm Cream Zoom Controls */}
+        <div className="absolute bottom-4 left-4 flex items-center gap-1 p-1 rounded-full bg-[#fcfbf8]/92 backdrop-blur-md border border-[#e4ddd2] shadow-lg">
           <button
             type="button"
             disabled={zoom <= MIN_ZOOM}
@@ -293,7 +293,7 @@ export const CompareSlider: React.FC<CompareSliderProps> = ({
               e.stopPropagation();
               applyZoom(zoom - 0.5);
             }}
-            className="w-8 h-8 rounded-full hover:bg-[#f2f1ed] disabled:opacity-30 text-[#0d0d0d] flex items-center justify-center transition"
+            className="w-8 h-8 rounded-full hover:bg-[#efe8dc] disabled:opacity-30 text-[#1e1916] flex items-center justify-center transition"
             title="Zoom Out"
           >
             <ZoomOut className="w-4 h-4" />
@@ -308,7 +308,7 @@ export const CompareSlider: React.FC<CompareSliderProps> = ({
               else if (zoom < 4) applyZoom(4);
               else resetView();
             }}
-            className="px-2 h-8 rounded-full hover:bg-[#f2f1ed] text-xs font-medium text-[#0d0d0d] min-w-[38px] transition"
+            className="px-2 h-8 rounded-full hover:bg-[#efe8dc] text-xs font-semibold text-[#1e1916] min-w-[38px] transition"
           >
             {zoom.toFixed(zoom % 1 === 0 ? 0 : 1)}×
           </button>
@@ -320,7 +320,7 @@ export const CompareSlider: React.FC<CompareSliderProps> = ({
               e.stopPropagation();
               applyZoom(zoom + 0.5);
             }}
-            className="w-8 h-8 rounded-full hover:bg-[#f2f1ed] disabled:opacity-30 text-[#0d0d0d] flex items-center justify-center transition"
+            className="w-8 h-8 rounded-full hover:bg-[#efe8dc] disabled:opacity-30 text-[#1e1916] flex items-center justify-center transition"
             title="Zoom In"
           >
             <ZoomIn className="w-4 h-4" />
@@ -333,7 +333,7 @@ export const CompareSlider: React.FC<CompareSliderProps> = ({
                 e.stopPropagation();
                 resetView();
               }}
-              className="w-8 h-8 rounded-full bg-[#0d0d0d] text-white flex items-center justify-center transition"
+              className="w-8 h-8 rounded-full bg-[#c85a32] text-[#fcfbf8] flex items-center justify-center transition"
               title="Reset Zoom"
             >
               <Maximize2 className="w-3.5 h-3.5" />
@@ -341,7 +341,7 @@ export const CompareSlider: React.FC<CompareSliderProps> = ({
           )}
         </div>
 
-        {/* Clean Hold Original Eye Button */}
+        {/* Hold Original Eye Button */}
         <button
           type="button"
           onPointerDown={(e) => {
@@ -354,10 +354,10 @@ export const CompareSlider: React.FC<CompareSliderProps> = ({
           }}
           onPointerLeave={() => setHoldOriginal(false)}
           onPointerCancel={() => setHoldOriginal(false)}
-          className={`absolute bottom-4 right-4 w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-md shadow-[0_4px_16px_rgba(0,0,0,0.12)] transition ${
+          className={`absolute bottom-4 right-4 w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-md border shadow-lg transition ${
             holdOriginal
-              ? "bg-[#0d0d0d] text-white"
-              : "bg-white/92 text-[#0d0d0d] hover:bg-white"
+              ? "bg-[#c85a32] text-[#fcfbf8] border-[#c85a32]"
+              : "bg-[#fcfbf8]/92 text-[#1e1916] border-[#e4ddd2] hover:bg-[#fcfbf8]"
           }`}
           title="Hold to view original"
         >
@@ -366,18 +366,18 @@ export const CompareSlider: React.FC<CompareSliderProps> = ({
       </div>
 
       {mediaType === "video" && (
-        <div className="flex items-center gap-3 px-4 py-2.5 rounded-full bg-[#f7f6f3]">
+        <div className="flex items-center gap-3 px-4 py-2.5 rounded-full bg-[#fcfbf8] border border-[#e4ddd2]">
           <button
             type="button"
             onClick={togglePlay}
-            className="w-9 h-9 rounded-full bg-[#0d0d0d] text-white flex items-center justify-center shrink-0"
+            className="w-9 h-9 rounded-full bg-[#c85a32] hover:bg-[#b04822] text-[#fcfbf8] flex items-center justify-center shrink-0 transition"
           >
             {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
           </button>
           <button
             type="button"
             onClick={() => syncVideos(0)}
-            className="w-8 h-8 rounded-full hover:bg-[#eae9e5] text-[#444444] flex items-center justify-center shrink-0"
+            className="w-8 h-8 rounded-full hover:bg-[#efe8dc] text-[#5c524b] flex items-center justify-center shrink-0 transition"
           >
             <RotateCcw className="w-4 h-4" />
           </button>
@@ -393,7 +393,7 @@ export const CompareSlider: React.FC<CompareSliderProps> = ({
           <button
             type="button"
             onClick={() => setMuted((m) => !m)}
-            className="w-8 h-8 rounded-full hover:bg-[#eae9e5] text-[#444444] flex items-center justify-center shrink-0"
+            className="w-8 h-8 rounded-full hover:bg-[#efe8dc] text-[#5c524b] flex items-center justify-center shrink-0 transition"
           >
             {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
           </button>

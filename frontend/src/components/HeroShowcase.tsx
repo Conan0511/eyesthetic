@@ -44,41 +44,43 @@ export const HeroShowcase: React.FC = () => {
   }, [dragging, updateFromClientX]);
 
   return (
-    <div
-      ref={cardRef}
-      onPointerDown={(e) => {
-        userInteractedRef.current = true;
-        setDragging(true);
-        updateFromClientX(e.clientX);
-      }}
-      className="relative w-full aspect-[4/3] rounded-3xl overflow-hidden bg-[#f3f2ef] shadow-[0_28px_70px_-24px_rgba(0,0,0,0.2)] select-none touch-none cursor-ew-resize"
-    >
-      <img
-        src="/showcase-after.jpg"
-        alt="Enhanced portrait"
-        draggable={false}
-        className="absolute inset-0 w-full h-full object-cover pointer-events-none"
-      />
-
+    <div className="relative p-2.5 sm:p-3 rounded-[34px] bg-[#fcfbf8] border border-[#e4ddd2] shadow-[0_32px_70px_-24px_rgba(30,25,22,0.22)]">
       <div
-        className="absolute inset-0 pointer-events-none"
-        style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}
+        ref={cardRef}
+        onPointerDown={(e) => {
+          userInteractedRef.current = true;
+          setDragging(true);
+          updateFromClientX(e.clientX);
+        }}
+        className="relative w-full aspect-[4/3] rounded-[24px] overflow-hidden bg-[#1e1916] select-none touch-none cursor-ew-resize"
       >
         <img
-          src="/showcase-before.jpg"
-          alt="Original blurry portrait"
+          src="/showcase-after.jpg"
+          alt="Enhanced portrait"
           draggable={false}
-          className="w-full h-full object-cover"
+          className="absolute inset-0 w-full h-full object-cover pointer-events-none"
         />
-      </div>
 
-      <div
-        className="absolute top-0 bottom-0 w-[2px] bg-white shadow-[0_0_12px_rgba(0,0,0,0.4)] pointer-events-none"
-        style={{ left: `${split}%` }}
-      >
-        <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-10 h-10 rounded-full bg-white text-[#0d0d0d] shadow-[0_4px_18px_rgba(0,0,0,0.28)] flex items-center justify-center text-sm font-semibold gap-0.5">
-          <span>‹</span>
-          <span>›</span>
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}
+        >
+          <img
+            src="/showcase-before.jpg"
+            alt="Original blurry portrait"
+            draggable={false}
+            className="w-full h-full object-cover"
+          />
+        </div>
+
+        <div
+          className="absolute top-0 bottom-0 w-[2px] bg-[#fcfbf8] shadow-[0_0_14px_rgba(30,25,22,0.55)] pointer-events-none"
+          style={{ left: `${split}%` }}
+        >
+          <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-11 h-11 rounded-full bg-[#fcfbf8] text-[#c85a32] border-2 border-[#c85a32]/20 shadow-[0_6px_22px_rgba(30,25,22,0.35)] flex items-center justify-center text-sm font-bold gap-0.5">
+            <span>‹</span>
+            <span>›</span>
+          </div>
         </div>
       </div>
     </div>

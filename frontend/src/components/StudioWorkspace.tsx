@@ -104,7 +104,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
   }`;
 
   return (
-    <main className="max-w-5xl mx-auto px-4 sm:px-8 pt-2 pb-10">
+    <main className="max-w-5xl mx-auto px-4 sm:px-8 pt-4 pb-10">
       <input
         ref={fileInputRef}
         type="file"
@@ -117,25 +117,25 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
         }}
       />
 
-      {/* Simple Top Bar: Back on left, Upload + Save on right */}
+      {/* Clean Studio Top Bar */}
       <div className="flex items-center justify-between gap-3 mb-4">
         <button
           type="button"
           onClick={onBackHome}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium text-[#333333] hover:bg-[#f3f2ef] transition"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium text-[#4a413b] hover:text-[#1e1916] hover:bg-[#eae2d6] transition"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back</span>
         </button>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={isRunning}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#f3f2ef] hover:bg-[#e8e7e3] disabled:opacity-45 text-sm font-medium text-[#0d0d0d] transition"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#fcfbf8] hover:bg-[#efe8dc] disabled:opacity-45 border border-[#e4ddd2] text-sm font-medium text-[#1e1916] transition"
           >
-            <Upload className="w-4 h-4" />
+            <Upload className="w-4 h-4 text-[#c85a32]" />
             <span>New</span>
           </button>
 
@@ -143,7 +143,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             <a
               href={activeJob.output_url}
               download={downloadFilename}
-              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#0d0d0d] hover:bg-[#2a2a2a] text-white text-sm font-medium transition shadow-sm"
+              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#c85a32] hover:bg-[#b04822] text-[#fcfbf8] text-sm font-medium transition shadow-[0_10px_24px_-8px_rgba(200,90,50,0.55)]"
             >
               <Download className="w-4 h-4" />
               <span>Save</span>
@@ -152,7 +152,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
         </div>
       </div>
 
-      {/* Main Photo / Video Stage */}
+      {/* Main Espresso Darkroom Stage */}
       <div className="mb-5">
         {isCompleted && activeJob?.output_url ? (
           <CompareSlider
@@ -161,7 +161,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
             afterUrl={activeJob.output_url}
           />
         ) : (
-          <div className="relative w-full h-[60vh] sm:h-[68vh] min-h-[340px] max-h-[760px] rounded-3xl overflow-hidden studio-mat flex items-center justify-center">
+          <div className="relative w-full h-[60vh] sm:h-[68vh] min-h-[340px] max-h-[760px] rounded-[28px] overflow-hidden studio-mat border border-[#e4ddd2] shadow-[0_24px_60px_-20px_rgba(30,25,22,0.28)] flex items-center justify-center">
             {beforeUrl ? (
               mediaType === "photo" ? (
                 <img src={beforeUrl} alt="Preview" className="w-full h-full object-contain" />
@@ -177,10 +177,10 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
 
             {isRunning && (
               <>
-                <div className="absolute inset-0 bg-black/15 pointer-events-none" />
+                <div className="absolute inset-0 bg-[#1e1916]/25 pointer-events-none" />
                 <div className="scan-beam pointer-events-none" />
-                <div className="absolute bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-3 px-5 py-2.5 rounded-full bg-[#0d0d0d]/90 backdrop-blur-md text-white shadow-xl">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                <div className="absolute bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-3 px-5 py-2.5 rounded-full bg-[#1e1916]/90 backdrop-blur-md border border-[#d99b38]/30 text-[#fcfbf8] shadow-2xl">
+                  <span className="w-2 h-2 rounded-full bg-[#d99b38] animate-pulse" />
                   <span className="text-sm font-medium">
                     Enhancing {activeJob?.progress || 0}%
                   </span>
@@ -193,46 +193,48 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
 
       {/* Error Bar */}
       {(error || activeJob?.status === "failed") && (
-        <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-red-50 text-sm text-red-900 mb-4">
+        <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-[#fbeae5] border border-[#e5b8a8] text-sm text-[#7c2d12] mb-4">
           <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+            <AlertCircle className="w-4 h-4 text-[#c85a32] shrink-0" />
             <span>{error || activeJob?.error}</span>
           </div>
           <button
             type="button"
             onClick={() => onRunEnhance()}
-            className="px-4 py-1.5 rounded-full bg-red-600 text-white text-xs font-medium shrink-0"
+            className="px-4 py-1.5 rounded-full bg-[#c85a32] text-white text-xs font-medium shrink-0"
           >
             Retry
           </button>
         </div>
       )}
 
-      {/* SIMPLE FLOATING BOTTOM DOCK */}
+      {/* FLOATING ALABASTER STUDIO DOCK */}
       <div className="sticky bottom-4 z-20 flex flex-col items-center gap-3">
         {showAdvanced && (
-          <div className="w-full max-w-xl rounded-3xl bg-white/95 backdrop-blur-xl border border-[#e7e5e0] shadow-2xl p-5 space-y-4">
+          <div className="w-full max-w-xl rounded-3xl bg-[#fcfbf8]/98 backdrop-blur-xl border border-[#e4ddd2] shadow-[0_24px_55px_-18px_rgba(30,25,22,0.22)] p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold text-[#0d0d0d]">Adjust</span>
+              <span className="text-sm font-semibold text-[#1e1916]">Adjust</span>
               <button
                 type="button"
                 onClick={() => setShowAdvanced(false)}
-                className="p-1.5 rounded-full hover:bg-[#f3f2ef] text-[#555555]"
+                className="p-1.5 rounded-full hover:bg-[#efe8dc] text-[#5c524b]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="flex items-center justify-between gap-3">
-              <span className="text-sm text-[#555555]">Size</span>
+              <span className="text-sm text-[#5c524b]">Size</span>
               {mediaType === "photo" ? (
-                <div className="inline-flex p-1 rounded-full bg-[#f3f2ef]">
+                <div className="inline-flex p-1 rounded-full bg-[#f0e9de]">
                   <button
                     type="button"
                     disabled={isRunning}
                     onClick={() => update("scale", undefined)}
-                    className={`px-3.5 py-1 rounded-full text-xs font-medium ${
-                      settings.scale === undefined ? "bg-[#0d0d0d] text-white" : "text-[#555555]"
+                    className={`px-3.5 py-1 rounded-full text-xs font-medium transition ${
+                      settings.scale === undefined
+                        ? "bg-[#1e1916] text-[#fcfbf8]"
+                        : "text-[#5c524b]"
                     }`}
                   >
                     Auto
@@ -243,8 +245,10 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                       type="button"
                       disabled={isRunning}
                       onClick={() => update("scale", sc)}
-                      className={`px-3.5 py-1 rounded-full text-xs font-medium ${
-                        settings.scale === sc ? "bg-[#0d0d0d] text-white" : "text-[#555555]"
+                      className={`px-3.5 py-1 rounded-full text-xs font-medium transition ${
+                        settings.scale === sc
+                          ? "bg-[#1e1916] text-[#fcfbf8]"
+                          : "text-[#5c524b]"
                       }`}
                     >
                       {sc}×
@@ -252,17 +256,17 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   ))}
                 </div>
               ) : (
-                <div className="inline-flex p-1 rounded-full bg-[#f3f2ef]">
+                <div className="inline-flex p-1 rounded-full bg-[#f0e9de]">
                   {(["original", "1080p", "2k", "4k"] as VideoResolution[]).map((res) => (
                     <button
                       key={res}
                       type="button"
                       disabled={isRunning}
                       onClick={() => update("resolution", res)}
-                      className={`px-3 py-1 rounded-full text-xs font-medium uppercase ${
+                      className={`px-3 py-1 rounded-full text-xs font-medium uppercase transition ${
                         (settings.resolution ?? "1080p") === res
-                          ? "bg-[#0d0d0d] text-white"
-                          : "text-[#555555]"
+                          ? "bg-[#1e1916] text-[#fcfbf8]"
+                          : "text-[#5c524b]"
                       }`}
                     >
                       {res === "original" ? "Same" : res}
@@ -281,8 +285,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               ].map((sl) => (
                 <div key={sl.key}>
                   <div className="flex justify-between text-xs mb-1.5">
-                    <span className="text-[#555555]">{sl.label}</span>
-                    <span className="text-[#8a8a8a]">{settings[sl.key]}</span>
+                    <span className="text-[#5c524b]">{sl.label}</span>
+                    <span className="text-[#8a7d72]">{settings[sl.key]}</span>
                   </div>
                   <input
                     type="range"
@@ -299,7 +303,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               ))}
             </div>
 
-            <div className="flex items-center justify-between pt-2 border-t border-[#f0efec]">
+            <div className="flex items-center justify-between pt-2 border-t border-[#ede6da]">
               <button
                 type="button"
                 onClick={() =>
@@ -311,7 +315,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     vibrance: 0,
                   })
                 }
-                className="inline-flex items-center gap-1.5 text-xs text-[#666666] hover:text-[#0d0d0d]"
+                className="inline-flex items-center gap-1.5 text-xs text-[#7a6f66] hover:text-[#1e1916]"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 Reset
@@ -323,7 +327,9 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     type="button"
                     onClick={() => update("fps_boost", !settings.fps_boost)}
                     className={`px-3 py-1.5 rounded-full text-xs font-medium ${
-                      settings.fps_boost ? "bg-[#0d0d0d] text-white" : "bg-[#f3f2ef] text-[#555555]"
+                      settings.fps_boost
+                        ? "bg-[#1e1916] text-[#fcfbf8]"
+                        : "bg-[#f0e9de] text-[#5c524b]"
                     }`}
                   >
                     60fps
@@ -334,7 +340,9 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     type="button"
                     onClick={() => update("use_cloud_ai", !settings.use_cloud_ai)}
                     className={`px-3 py-1.5 rounded-full text-xs font-medium ${
-                      settings.use_cloud_ai ? "bg-[#0d0d0d] text-white" : "bg-[#f3f2ef] text-[#555555]"
+                      settings.use_cloud_ai
+                        ? "bg-[#1e1916] text-[#fcfbf8]"
+                        : "bg-[#f0e9de] text-[#5c524b]"
                     }`}
                   >
                     Cloud GPU
@@ -344,7 +352,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={onOpenSettings}
-                    className="px-3 py-1.5 rounded-full bg-[#f3f2ef] text-xs font-medium text-[#555555] hover:text-[#0d0d0d]"
+                    className="px-3 py-1.5 rounded-full bg-[#f0e9de] text-xs font-medium text-[#5c524b] hover:text-[#1e1916]"
                   >
                     iPhone
                   </button>
@@ -356,7 +364,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                     setShowAdvanced(false);
                     onRunEnhance();
                   }}
-                  className="px-5 py-1.5 rounded-full bg-[#0d0d0d] text-white text-xs font-medium"
+                  className="px-5 py-1.5 rounded-full bg-[#c85a32] hover:bg-[#b04822] text-[#fcfbf8] text-xs font-medium transition"
                 >
                   Apply
                 </button>
@@ -365,8 +373,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
           </div>
         )}
 
-        {/* Clean Floating Pill Dock — Big, Comfortable Text */}
-        <div className="w-full max-w-2xl rounded-3xl sm:rounded-full bg-white/95 backdrop-blur-xl border border-[#e7e5e0] shadow-[0_14px_40px_-14px_rgba(0,0,0,0.16)] px-3 py-2.5 sm:px-4 sm:py-2 flex flex-col sm:flex-row sm:items-center gap-3">
+        {/* Warm Floating Pill Dock */}
+        <div className="w-full max-w-2xl rounded-3xl sm:rounded-full bg-[#fcfbf8]/95 backdrop-blur-xl border border-[#e4ddd2] shadow-[0_16px_42px_-14px_rgba(30,25,22,0.18)] px-3 py-2.5 sm:px-4 sm:py-2 flex flex-col sm:flex-row sm:items-center gap-3">
           <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
             {SIMPLE_PRESETS.map((p) => {
               const active = settings.mode === p.id;
@@ -378,8 +386,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                   onClick={() => handleQuickPresetClick(p.id)}
                   className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap shrink-0 transition cursor-pointer disabled:opacity-45 ${
                     active
-                      ? "bg-[#0d0d0d] text-white"
-                      : "text-[#555555] hover:text-[#0d0d0d] hover:bg-[#f3f2ef]"
+                      ? "bg-[#1e1916] text-[#fcfbf8] shadow-xs"
+                      : "text-[#6a5f56] hover:text-[#1e1916] hover:bg-[#f0e9de]"
                   }`}
                 >
                   {p.label}
@@ -407,7 +415,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 type="button"
                 disabled={isRunning}
                 onClick={() => onRunEnhance()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#0d0d0d] text-white text-sm font-medium shrink-0"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#c85a32] hover:bg-[#b04822] text-[#fcfbf8] text-sm font-medium shrink-0 transition"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>Apply</span>
@@ -419,8 +427,8 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
               onClick={() => setShowAdvanced((v) => !v)}
               className={`p-2.5 rounded-full transition shrink-0 ${
                 showAdvanced
-                  ? "bg-[#0d0d0d] text-white"
-                  : "text-[#444444] hover:bg-[#f3f2ef]"
+                  ? "bg-[#1e1916] text-[#fcfbf8]"
+                  : "text-[#5c524b] hover:bg-[#f0e9de]"
               }`}
               title="Adjust"
             >
