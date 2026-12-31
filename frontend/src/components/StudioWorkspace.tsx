@@ -108,7 +108,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/*,video/*"
+        accept="image/*,video/*,.heic,.heif"
         className="hidden"
         onChange={(e) => {
           const picked = e.target.files?.[0];

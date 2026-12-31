@@ -93,7 +93,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
       <input
         ref={inputRef}
         type="file"
-        accept="image/*,video/*"
+        accept="image/*,video/*,.heic,.heif"
         className="hidden"
         onChange={(e) => {
           handleFiles(e.target.files);

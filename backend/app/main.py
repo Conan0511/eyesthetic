@@ -15,6 +15,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps
 
+try:
+    import pillow_heif
+
+    pillow_heif.register_heif_opener()
+except Exception:
+    pass
+
 from .engine_cloud import enhance_with_replicate
 from .engine_photo import enhance_photo, has_realesrgan
 from .engine_video import enhance_video, probe_video
@@ -33,7 +40,7 @@ app.add_middleware(
 app.mount("/media/uploads", StaticFiles(directory=str(UPLOADS_DIR)), name="uploads")
 app.mount("/media/outputs", StaticFiles(directory=str(OUTPUTS_DIR)), name="outputs")
 
-PHOTO_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff", ".tif"}
+PHOTO_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff", ".tif", ".heic", ".heif"}
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".3gp"}
 
 
@@ -213,12 +220,19 @@ async def create_enhance_job(
     with input_path.open("wb") as f:
         shutil.copyfileobj(file.file, f)
 
-    # Probe original media metadata
+    # Probe original media metadata (and convert HEIC/HEIF -> browser-viewable JPEG so Before/After renders on all browsers!)
     if media_type == "photo":
         try:
             with Image.open(input_path) as im:
                 im = ImageOps.exif_transpose(im)
                 w, h = im.size
+                if ext in (".heic", ".heif"):
+                    jpg_name = f"{uid}_in.jpg"
+                    jpg_path = UPLOADS_DIR / jpg_name
+                    im.convert("RGB").save(jpg_path, format="JPEG", quality=96, subsampling=0)
+                    input_path.unlink(missing_ok=True)
+                    input_path = jpg_path
+                    safe_in_name = jpg_name
             input_meta = {"width": w, "height": h, "file_size": input_path.stat().st_size}
         except Exception as exc:
             input_path.unlink(missing_ok=True)
