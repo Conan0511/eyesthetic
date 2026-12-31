@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { History, Settings } from "lucide-react";
 import {
   deleteJob,
   fetchCapabilities,
@@ -6,7 +7,6 @@ import {
   fetchRecentJobs,
   startEnhancement,
 } from "./api";
-import { Header } from "./components/Header";
 import { HistoryDrawer } from "./components/HistoryDrawer";
 import { HomeDashboard } from "./components/HomeDashboard";
 import { SettingsModal } from "./components/SettingsModal";
@@ -192,17 +192,33 @@ export const App: React.FC = () => {
 
   return (
     <div className="min-h-screen aurora-bg text-white flex flex-col">
-      <Header
-        capabilities={capabilities}
-        historyCount={history.length}
-        inStudio={inStudio}
-        onGoHome={() => setInStudio(false)}
-        onOpenHistory={() => {
-          fetchRecentJobs().then(setHistory).catch(() => {});
-          setHistoryOpen(true);
-        }}
-        onOpenSettings={() => setSettingsOpen(true)}
-      />
+      {/* Floating corner icons only — no top header bar */}
+      {!inStudio && (
+        <div className="fixed top-4 right-4 z-30 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              fetchRecentJobs().then(setHistory).catch(() => {});
+              setHistoryOpen(true);
+            }}
+            className="relative p-2.5 rounded-full bg-[#0d101b]/70 hover:bg-white/15 backdrop-blur-md border border-white/12 text-white/85 transition"
+            title="Saved"
+          >
+            <History className="w-4 h-4" />
+            {history.length > 0 && (
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#f43f5e]" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            className="p-2.5 rounded-full bg-[#0d101b]/70 hover:bg-white/15 backdrop-blur-md border border-white/12 text-white/85 transition"
+            title="iPhone & Settings"
+          >
+            <Settings className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       <div className="flex-1">
         {inStudio ? (
