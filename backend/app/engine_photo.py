@@ -300,6 +300,66 @@ def _apply_manual_adjustments(
     return out
 
 
+def _analyze_photo_scene(bgr: np.ndarray) -> Dict[str, Any]:
+    """Automatically analyze a photo (lighting, faces, fade/cast, blur, size) like Wink's AI Auto."""
+    h, w = bgr.shape[:2]
+    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
+    l_ch, a_ch, b_ch = cv2.split(lab)
+
+    mean_luma = float(np.mean(l_ch))
+    std_luma = float(np.std(l_ch))
+    dark_ratio = float(np.mean(l_ch < 55))
+    color_cast = float(max(abs(np.mean(a_ch) - 128.0), abs(np.mean(b_ch) - 128.0)))
+
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    # Estimate sharpness on a normalized 640px preview so scale doesn't skew threshold
+    sc = min(1.0, 640.0 / float(max(h, w)))
+    small_gray = cv2.resize(gray, (max(16, int(w * sc)), max(16, int(h * sc)))) if sc < 1.0 else gray
+    lap_var = float(cv2.Laplacian(small_gray, cv2.CV_64F).var())
+
+    # Quick face count
+    faces_count = 0
+    cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+    if os.path.exists(cascade_path):
+        detector = cv2.CascadeClassifier(cascade_path)
+        faces = detector.detectMultiScale(small_gray, scaleFactor=1.12, minNeighbors=5, minSize=(32, 32))
+        faces_count = len(faces)
+
+    is_dark = mean_luma < 74.0 or dark_ratio > 0.48
+    is_faded = (not is_dark) and (std_luma < 34.0 or color_cast > 16.5)
+    is_blurry = lap_var < 140.0
+    is_small = max(h, w) < 1600
+
+    # Pick primary restoration profile + plain-English explanation
+    reasons = []
+    if is_dark:
+        chosen_mode = "night"
+        reasons.append("Rescued low-light shadows & grain")
+    elif is_faded:
+        chosen_mode = "old_restore"
+        reasons.append("Restored faded colors & balance")
+    elif faces_count > 0:
+        chosen_mode = "portrait"
+        reasons.append(f"Polished portrait ({faces_count} face{'s' if faces_count > 1 else ''})")
+    else:
+        chosen_mode = "ai_uhd"
+        reasons.append("Sharpened blurry details" if is_blurry else "Boosted HD clarity & color")
+
+    if faces_count > 0 and chosen_mode != "portrait":
+        reasons.append("Refined face clarity")
+
+    auto_scale = 2 if is_small else 1
+    if auto_scale > 1:
+        reasons.append("Upscaled 2× HD")
+
+    return {
+        "chosen_mode": chosen_mode,
+        "has_faces": faces_count > 0,
+        "auto_scale": auto_scale,
+        "summary": " · ".join(reasons),
+    }
+
+
 def enhance_photo(
     input_path: Path,
     output_path: Path,
@@ -308,18 +368,17 @@ def enhance_photo(
 ) -> Dict[str, Any]:
     """
     Full Wink-inspired photo enhancement pipeline:
-    - Real-ESRGAN Vulkan GPU Neural Super-Resolution (when enabled & available)
-    - Scene-specific restoration (AI UHD, Portrait, Night View, Old Restore, Denoise, Vivid Color)
-    - Manual fine-tune overrides
+    - Smart Auto-Detect scene analysis (default 'auto' mode — true 1-click!)
+    - Real-ESRGAN Vulkan GPU Neural Super-Resolution
+    - Scene-specific restoration (Portrait, Night View, Old Restore, Denoise, Vivid Color, AI UHD)
     - Wink-style Strength blending (0-100%)
     """
     def report(pct: int, stage: str) -> None:
         if on_progress:
             on_progress(pct, stage)
 
-    mode = str(settings.get("mode", "ai_uhd"))
-    scale = int(settings.get("scale", 2))
-    scale = max(1, min(4, scale))
+    requested_mode = str(settings.get("mode", "auto"))
+    scale_setting = settings.get("scale", None)
     strength = float(settings.get("strength", 85))
     strength = max(0.0, min(100.0, strength))
     use_ai = bool(settings.get("use_ai_upscale", True))
@@ -330,9 +389,25 @@ def enhance_photo(
     manual_brightness = float(settings.get("brightness", 0))
     manual_vibrance = float(settings.get("vibrance", 0))
 
-    report(8, "Reading image & checking EXIF orientation")
+    report(6, "Analyzing your photo...")
     orig_bgr, alpha = _load_bgr_oriented(input_path)
     orig_h, orig_w = orig_bgr.shape[:2]
+
+    auto_summary: Optional[str] = None
+    extra_face_refine = False
+
+    if requested_mode == "auto":
+        analysis = _analyze_photo_scene(orig_bgr)
+        mode = analysis["chosen_mode"]
+        extra_face_refine = bool(analysis["has_faces"] and mode != "portrait")
+        scale = int(scale_setting) if scale_setting is not None else int(analysis["auto_scale"])
+        auto_summary = analysis["summary"]
+        report(14, f"AI Auto: {auto_summary}")
+    else:
+        mode = requested_mode
+        scale = int(scale_setting) if scale_setting is not None else 2
+
+    scale = max(1, min(4, scale))
 
     work = orig_bgr.copy()
     engine_tags = []
@@ -420,6 +495,12 @@ def enhance_photo(
         work = _apply_vibrance(work, 0.42)
         work = _luma_unsharp(work, amount=0.55, radius=1.3, threshold=2)
 
+    # If Auto mode detected faces inside a night/old photo, also polish the face gently
+    if extra_face_refine and faces_detected == 0:
+        work, faces_detected = _portrait_face_refine(work)
+        if faces_detected > 0:
+            engine_tags.append(f"Face Refine ({faces_detected} face{'s' if faces_detected > 1 else ''})")
+
     # Apply manual user fine-tune sliders if touched
     if any(abs(v) > 1 for v in (manual_sharpness, manual_denoise, manual_brightness, manual_vibrance)):
         report(84, "Applying custom fine-tune sliders")
@@ -455,5 +536,7 @@ def enhance_photo(
         "file_size": output_path.stat().st_size,
         "faces_detected": faces_detected,
         "ai_accelerated": ai_ran,
+        "detected_mode": mode,
+        "auto_summary": auto_summary,
         "engine_used": " + ".join(engine_tags),
     }

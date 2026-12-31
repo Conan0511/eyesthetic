@@ -9,7 +9,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from .engine_photo import REALESRGAN_BIN, REALESRGAN_MODELS, has_realesrgan
+from .engine_photo import REALESRGAN_BIN, REALESRGAN_MODELS, _analyze_photo_scene, has_realesrgan
+import cv2
 
 ProgressCallback = Callable[[int, str], None]
 
@@ -271,6 +272,49 @@ def _run_ffmpeg_with_progress(
         raise RuntimeError(f"FFmpeg enhancement failed: {err_tail}")
 
 
+def _analyze_video_scene(input_path: Path, meta: Dict[str, Any]) -> Dict[str, Any]:
+    """Sample a representative frame to auto-detect lighting, faces, and fade for 1-click Auto video enhancement."""
+    width = meta.get("width", 0)
+    height = meta.get("height", 0)
+    duration = meta.get("duration", 0.0)
+    seek_sec = min(max(0.0, duration * 0.25), max(0.0, duration - 0.2))
+
+    chosen_mode = "ai_uhd"
+    reasons = ["Sharpened details & removed compression blocks"]
+
+    with tempfile.TemporaryDirectory(prefix="eyesthetic_probe_") as tmpdir:
+        sample_img = Path(tmpdir) / "sample.jpg"
+        cmd = [
+            "ffmpeg", "-y",
+            "-ss", f"{seek_sec:.2f}",
+            "-i", str(input_path),
+            "-frames:v", "1",
+            "-qscale:v", "3",
+            str(sample_img),
+        ]
+        subprocess.run(cmd, capture_output=True, check=False)
+        if sample_img.exists():
+            bgr = cv2.imread(str(sample_img))
+            if bgr is not None:
+                a = _analyze_photo_scene(bgr)
+                chosen_mode = a["chosen_mode"]
+                # Drop photo-specific "Upscaled 2x HD" suffix for video
+                parts = [p for p in a["summary"].split(" · ") if "2×" not in p]
+                if parts:
+                    reasons = parts
+
+    short_side = min(width, height) if width and height else 720
+    auto_res = "1080p" if short_side < 1080 else "original"
+    if auto_res == "1080p":
+        reasons.append("Upscaled to 1080p HD")
+
+    return {
+        "chosen_mode": chosen_mode,
+        "auto_resolution": auto_res,
+        "summary": " · ".join(reasons),
+    }
+
+
 def enhance_video(
     input_path: Path,
     output_path: Path,
@@ -279,6 +323,7 @@ def enhance_video(
 ) -> Dict[str, Any]:
     """
     Full Wink-inspired Video Enhancement Engine:
+    - Smart Auto-Detect scene analysis (default 'auto' mode — true 1-click!)
     - Fast Pro FFmpeg 8.0 pipeline (Deblock + Temporal Denoise + Lanczos Upscale + AMD CAS + Mode Curves/Color + Optional 60fps)
     - Optional Real-ESRGAN Vulkan GPU Neural Video Upscale (realesr-animevideov3 on GPU0 for short clips <= 15s)
     """
@@ -286,18 +331,29 @@ def enhance_video(
         if on_progress:
             on_progress(pct, stage)
 
-    report(4, "Analyzing video stream & metadata")
+    report(4, "Analyzing your video...")
     meta = probe_video(input_path)
     width = meta["width"]
     height = meta["height"]
     duration = meta["duration"]
     fps = meta["fps"] or 30.0
 
-    mode = str(settings.get("mode", "ai_uhd"))
-    resolution = str(settings.get("resolution", "1080p"))
+    requested_mode = str(settings.get("mode", "auto"))
+    res_setting = settings.get("resolution", None)
     strength = float(settings.get("strength", 85))
     fps_boost = bool(settings.get("fps_boost", False))
     use_ai_video = bool(settings.get("use_ai_upscale", False))
+
+    auto_summary: Optional[str] = None
+    if requested_mode == "auto":
+        analysis = _analyze_video_scene(input_path, meta)
+        mode = analysis["chosen_mode"]
+        resolution = str(res_setting) if res_setting else analysis["auto_resolution"]
+        auto_summary = analysis["summary"]
+        report(9, f"AI Auto: {auto_summary}")
+    else:
+        mode = requested_mode
+        resolution = str(res_setting) if res_setting else "1080p"
 
     sharpness = float(settings.get("sharpness", 0))
     denoise = float(settings.get("denoise", 0))
@@ -386,6 +442,8 @@ def enhance_video(
         "fps": out_meta["fps"],
         "file_size": output_path.stat().st_size,
         "ai_accelerated": ai_video_ran,
+        "detected_mode": mode,
+        "auto_summary": auto_summary,
         "engine_used": engine_desc,
     }
 

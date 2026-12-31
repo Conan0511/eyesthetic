@@ -65,7 +65,6 @@ export const App: React.FC = () => {
     loadInitialData();
   }, [loadInitialData]);
 
-  // Clean up object URLs
   useEffect(() => {
     return () => {
       if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -86,7 +85,7 @@ export const App: React.FC = () => {
           fetchRecentJobs().then(setHistory).catch(() => {});
         }
       } catch {
-        // Keep trying on transient network hiccup
+        // Retry on transient error
       }
     }, 650);
 
@@ -101,59 +100,74 @@ export const App: React.FC = () => {
     else localStorage.removeItem(TOKEN_STORAGE_KEY);
   };
 
-  const handleSelectFile = (picked: File, initialMode?: EnhancementModeId) => {
+  const runJob = useCallback(
+    async (
+      targetFile: File | null,
+      targetSettings: EnhancementSettings,
+      fallbackJob: EnhanceJob | null
+    ) => {
+      setError(null);
+      let uploadFile = targetFile;
+
+      if (!uploadFile && fallbackJob?.input_url) {
+        try {
+          setIsSubmitting(true);
+          const resp = await fetch(fallbackJob.input_url);
+          const blob = await resp.blob();
+          uploadFile = new File([blob], fallbackJob.original_filename, { type: blob.type });
+          setFile(uploadFile);
+        } catch {
+          setIsSubmitting(false);
+          setError("Could not reload original file. Please upload the file again.");
+          return;
+        }
+      }
+
+      if (!uploadFile) return;
+
+      try {
+        setIsSubmitting(true);
+        const job = await startEnhancement(
+          uploadFile,
+          targetSettings,
+          targetSettings.use_cloud_ai ? replicateToken : undefined
+        );
+        setActiveJob(job);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Enhancement failed");
+      } finally {
+        setIsSubmitting(false);
+      }
+    },
+    [replicateToken]
+  );
+
+  // True 1-click Wink flow: picking or dropping a file IMMEDIATELY starts Auto Enhancement!
+  const handleSelectFile = (picked: File, initialMode: EnhancementModeId = "auto") => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     const detected = detectMediaType(picked);
     const objUrl = URL.createObjectURL(picked);
 
+    const nextSettings: EnhancementSettings = {
+      ...DEFAULT_SETTINGS,
+      mode: initialMode,
+      use_ai_upscale: detected === "photo",
+    };
+
     setFile(picked);
     setPreviewUrl(objUrl);
     setMediaType(detected);
+    setSettings(nextSettings);
     setActiveJob(null);
     setError(null);
-    setSettings((prev) => ({
-      ...DEFAULT_SETTINGS,
-      mode: initialMode || prev.mode,
-      // Default to local AI GPU ON for photos (fast & huge quality jump), OFF by default for videos (fast FFmpeg Pro unless user enables AI frame mode)
-      use_ai_upscale: detected === "photo",
-    }));
     setInStudio(true);
+
+    // Kick off enhancement automatically right away — zero extra clicks!
+    void runJob(picked, nextSettings, null);
   };
 
-  const handleRunEnhance = async () => {
-    setError(null);
-    let uploadFile = file;
-
-    // If re-enhancing a historical job where the original File object isn't in memory, fetch original from server
-    if (!uploadFile && activeJob?.input_url) {
-      try {
-        setIsSubmitting(true);
-        const resp = await fetch(activeJob.input_url);
-        const blob = await resp.blob();
-        uploadFile = new File([blob], activeJob.original_filename, { type: blob.type });
-        setFile(uploadFile);
-      } catch {
-        setIsSubmitting(false);
-        setError("Could not reload original file. Please upload the file again.");
-        return;
-      }
-    }
-
-    if (!uploadFile) return;
-
-    try {
-      setIsSubmitting(true);
-      const job = await startEnhancement(
-        uploadFile,
-        settings,
-        settings.use_cloud_ai ? replicateToken : undefined
-      );
-      setActiveJob(job);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Enhancement failed");
-    } finally {
-      setIsSubmitting(false);
-    }
+  const handleRunEnhance = (overrideSettings?: EnhancementSettings) => {
+    void runJob(file, overrideSettings || settings, activeJob);
   };
 
   const handleSelectHistoryJob = (job: EnhanceJob) => {
@@ -203,7 +217,7 @@ export const App: React.FC = () => {
             error={error}
             hasCloudToken={Boolean(replicateToken.trim())}
             onChangeSettings={setSettings}
-            onChangeFile={(picked) => handleSelectFile(picked, settings.mode)}
+            onChangeFile={(picked) => handleSelectFile(picked, "auto")}
             onRunEnhance={handleRunEnhance}
             onBackHome={() => setInStudio(false)}
             onOpenSettings={() => setSettingsOpen(true)}

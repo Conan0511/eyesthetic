@@ -40,7 +40,7 @@ def enhance_with_replicate(
     raw_b64 = base64.b64encode(input_path.read_bytes()).decode("ascii")
     data_uri = f"data:{mime};base64,{raw_b64}"
 
-    mode = str(settings.get("mode", "ai_uhd"))
+    mode = str(settings.get("mode", "auto"))
     scale = int(settings.get("scale", 2))
 
     if media_type == "photo":
@@ -49,7 +49,7 @@ def enhance_with_replicate(
             "input": {
                 "image": data_uri,
                 "scale": max(2, min(4, scale)),
-                "face_enhance": mode in ("portrait", "ai_uhd", "old_restore"),
+                "face_enhance": mode in ("auto", "portrait", "ai_uhd", "old_restore"),
             }
         }
         model_label = "Replicate Cloud GPU (Real-ESRGAN + GFPGAN Face Enhance)"

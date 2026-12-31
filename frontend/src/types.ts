@@ -1,6 +1,7 @@
 export type MediaType = "photo" | "video";
 
 export type EnhancementModeId =
+  | "auto"
   | "ai_uhd"
   | "portrait"
   | "night"
@@ -15,13 +16,13 @@ export type AiModelName = "realesrgan-x4plus" | "realesr-animevideov3" | "reales
 export interface EnhancementSettings {
   mode: EnhancementModeId;
   strength: number; // 0 - 100
-  scale: PhotoScale; // Photo scale
-  resolution: VideoResolution; // Video target resolution
+  scale?: PhotoScale; // Optional override (Auto picks smart default)
+  resolution?: VideoResolution; // Optional override (Auto picks smart default)
   use_ai_upscale: boolean;
   ai_model: AiModelName;
   fps_boost: boolean;
   use_cloud_ai: boolean;
-  // Manual fine-tune overrides
+  // Manual fine-tune overrides (inside Advanced)
   sharpness: number; // -50 to 100
   denoise: number; // 0 to 100
   brightness: number; // -50 to 50
@@ -38,6 +39,8 @@ export interface MediaMeta {
   file_size?: number;
   faces_detected?: number;
   ai_accelerated?: boolean;
+  detected_mode?: string;
+  auto_summary?: string | null;
   engine_used?: string;
 }
 
@@ -81,7 +84,7 @@ export interface Capabilities {
 }
 
 export const DEFAULT_SETTINGS: EnhancementSettings = {
-  mode: "ai_uhd",
+  mode: "auto",
   strength: 85,
   scale: 2,
   resolution: "1080p",

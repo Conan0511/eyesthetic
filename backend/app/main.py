@@ -76,6 +76,13 @@ def capabilities() -> Dict[str, Any]:
         "supported_video_formats": sorted(VIDEO_EXTS),
         "modes": [
             {
+                "id": "auto",
+                "name": "Auto Magic",
+                "badge": "1-Click",
+                "short": "AI automatically detects what your photo or video needs",
+                "supports": ["photo", "video"],
+            },
+            {
                 "id": "ai_uhd",
                 "name": "AI Ultra HD",
                 "badge": "Flagship",
