@@ -21,22 +21,22 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
-      <div className="fixed inset-0 bg-[#1e1916]/35 backdrop-blur-[2px]" onClick={onClose} />
-      <aside className="relative z-10 w-full max-w-md bg-[#fcfbf8] border-l border-[#e4ddd2] h-full flex flex-col shadow-2xl">
-        <div className="px-6 h-16 border-b border-[#ece5da] flex items-center justify-between">
-          <h2 className="text-base font-semibold text-[#1e1916]">Saved</h2>
+      <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+      <aside className="relative z-10 w-full max-w-md bg-[#0e121f] border-l border-white/10 h-full flex flex-col shadow-2xl">
+        <div className="px-6 h-16 border-b border-white/10 flex items-center justify-between">
+          <h2 className="font-display text-base font-bold text-white">Saved</h2>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-full hover:bg-[#efe8dc] text-[#5c524b]"
+            className="p-2 rounded-full hover:bg-white/10 text-white/70"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-2">
+        <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
           {jobs.length === 0 ? (
-            <div className="text-center py-24 text-sm text-[#8a7d72]">
+            <div className="text-center py-24 text-sm text-white/45">
               No saved items yet.
             </div>
           ) : (
@@ -47,9 +47,9 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                   onSelectJob(job);
                   onClose();
                 }}
-                className="group cursor-pointer flex items-center gap-3 p-2.5 rounded-2xl hover:bg-[#f3ece1] border border-transparent hover:border-[#e4ddd2] transition"
+                className="group cursor-pointer flex items-center gap-3 p-2.5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.07] transition"
               >
-                <div className="w-14 h-14 rounded-xl overflow-hidden bg-[#1e1916] shrink-0 flex items-center justify-center">
+                <div className="w-14 h-14 rounded-xl overflow-hidden bg-black shrink-0 flex items-center justify-center">
                   {job.media_type === "photo" ? (
                     <img
                       src={job.output_url || job.input_url}
@@ -57,15 +57,15 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <Film className="w-5 h-5 text-[#f5f0e8]" />
+                    <Film className="w-5 h-5 text-[#fb923c]" />
                   )}
                 </div>
 
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-[#1e1916] truncate">
+                  <p className="text-sm font-medium text-white truncate">
                     {job.original_filename}
                   </p>
-                  <p className="text-xs text-[#8a7d72] capitalize mt-0.5">
+                  <p className="text-xs text-[#fb7185] capitalize mt-0.5">
                     {job.settings.mode.replace("_", " ")}
                   </p>
                 </div>
@@ -76,7 +76,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                       href={job.output_url}
                       download
                       onClick={(e) => e.stopPropagation()}
-                      className="p-2 rounded-full hover:bg-[#c85a32] hover:text-white text-[#5c524b] transition"
+                      className="p-2 rounded-full hover:bg-[#f43f5e] text-white/75 hover:text-white transition"
                       title="Save"
                     >
                       <Download className="w-4 h-4" />
@@ -88,7 +88,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                       e.stopPropagation();
                       onDeleteJob(job.id);
                     }}
-                    className="p-2 rounded-full hover:bg-[#fbeae5] hover:text-[#c85a32] text-[#8a7d72] transition"
+                    className="p-2 rounded-full hover:bg-rose-500/20 text-white/50 hover:text-rose-300 transition"
                     title="Delete"
                   >
                     <Trash2 className="w-4 h-4" />
