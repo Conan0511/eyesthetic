@@ -24,14 +24,21 @@ if [ -x "$ROOT_DIR/backend/bin/cloudflared" ]; then
     fi
   done
 else
-  # Instant zero-download SSH HTTPS tunnel via localhost.run
-  ssh -o StrictHostKeyChecking=no \
+  # Instant zero-download SSH HTTPS tunnel via localhost.run (JSON output flushes immediately without a TTY)
+  ssh -T -o StrictHostKeyChecking=no \
       -o ServerAliveInterval=30 \
       -o ExitOnForwardFailure=yes \
       -R "80:127.0.0.1:${WEB_PORT}" \
-      nokey@localhost.run 2>&1 | while IFS= read -r line; do
+      nokey@localhost.run -- --output json 2>&1 | while IFS= read -r line; do
     echo "$line"
-    if [[ "$line" =~ (https://[a-zA-Z0-9.-]+\.lhr\.life) ]]; then
+    if [[ "$line" =~ \"address\":\"([a-zA-Z0-9.-]+)\" ]]; then
+      URL="https://${BASH_REMATCH[1]}"
+      echo "$URL" > "$PUB_FILE"
+      echo ""
+      echo "========================================================"
+      echo "  IPHONE HTTPS LINK: $URL"
+      echo "========================================================"
+    elif [[ "$line" =~ (https://[a-zA-Z0-9.-]+\.lhr\.life) ]]; then
       echo "${BASH_REMATCH[1]}" > "$PUB_FILE"
       echo ""
       echo "========================================================"
