@@ -90,7 +90,7 @@ def capabilities() -> Dict[str, Any]:
         "ffmpeg_available": shutil.which("ffmpeg") is not None,
         "gpu_name": _detect_gpu_name(),
         "lan_ip": lan_ip,
-        "lan_url": f"http://{lan_ip}:5173",
+        "lan_url": f"http://{lan_ip}:8005",
         "public_url": _read_public_url(),
         "supported_photo_formats": sorted(PHOTO_EXTS),
         "supported_video_formats": sorted(VIDEO_EXTS),
