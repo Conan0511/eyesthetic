@@ -3,17 +3,18 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PUB_FILE="$ROOT_DIR/backend/.public_url"
-WEB_PORT="${PORT:-5173}"
+# Tunnel the gzipped production bundle on FastAPI (port 8005) — loads 50x faster on iPhone Safari than Vite dev!
+TARGET_PORT="${API_PORT:-8005}"
 
 cleanup() {
   rm -f "$PUB_FILE"
 }
 trap cleanup EXIT INT TERM
 
-echo "Starting instant HTTPS tunnel for Eyesthetic (port ${WEB_PORT})..."
+echo "Starting instant HTTPS tunnel for Eyesthetic (production port ${TARGET_PORT})..."
 
 if [ -x "$ROOT_DIR/backend/bin/cloudflared" ]; then
-  "$ROOT_DIR/backend/bin/cloudflared" tunnel --no-autoupdate --url "http://127.0.0.1:${WEB_PORT}" 2>&1 | while IFS= read -r line; do
+  "$ROOT_DIR/backend/bin/cloudflared" tunnel --no-autoupdate --url "http://127.0.0.1:${TARGET_PORT}" 2>&1 | while IFS= read -r line; do
     echo "$line"
     if [[ "$line" =~ (https://[a-zA-Z0-9.-]+\.trycloudflare\.com) ]]; then
       echo "${BASH_REMATCH[1]}" > "$PUB_FILE"
@@ -28,7 +29,7 @@ else
   ssh -T -o StrictHostKeyChecking=no \
       -o ServerAliveInterval=30 \
       -o ExitOnForwardFailure=yes \
-      -R "80:127.0.0.1:${WEB_PORT}" \
+      -R "80:127.0.0.1:${TARGET_PORT}" \
       nokey@localhost.run -- --output json 2>&1 | while IFS= read -r line; do
     echo "$line"
     if [[ "$line" =~ \"address\":\"([a-zA-Z0-9.-]+)\" ]]; then

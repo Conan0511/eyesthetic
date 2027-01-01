@@ -12,6 +12,8 @@ from typing import Any, Dict, Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps
 
@@ -29,6 +31,7 @@ from .jobs import OUTPUTS_DIR, UPLOADS_DIR, job_store
 
 app = FastAPI(title="Eyesthetic AI Enhancer API", version="1.0.0")
 
+app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -295,3 +298,23 @@ def delete_job(job_id: str) -> Dict[str, Any]:
     if not ok:
         raise HTTPException(status_code=404, detail="Job not found")
     return {"deleted": True, "id": job_id}
+
+
+# Serve built production web bundle directly from FastAPI (fast 3-file load on iPhone Safari!)
+FRONTEND_DIST = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
+if (FRONTEND_DIST / "assets").exists():
+    app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST / "assets")), name="web-assets")
+
+
+@app.get("/{full_path:path}")
+def serve_spa(full_path: str) -> Any:
+    if full_path.startswith(("api/", "media/")):
+        raise HTTPException(status_code=404, detail="Not found")
+    if FRONTEND_DIST.exists():
+        candidate = (FRONTEND_DIST / full_path).resolve()
+        if full_path and candidate.is_file() and FRONTEND_DIST.resolve() in candidate.parents:
+            return FileResponse(str(candidate))
+        index_html = FRONTEND_DIST / "index.html"
+        if index_html.exists():
+            return FileResponse(str(index_html))
+    raise HTTPException(status_code=404, detail="Frontend bundle not built yet")
