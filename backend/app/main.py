@@ -384,5 +384,11 @@ def serve_spa(full_path: str) -> Any:
             return FileResponse(str(candidate))
         index_html = FRONTEND_DIST / "index.html"
         if index_html.exists():
-            return FileResponse(str(index_html))
+            return FileResponse(
+                str(index_html),
+                headers={
+                    "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+                    "Pragma": "no-cache",
+                },
+            )
     raise HTTPException(status_code=404, detail="Frontend bundle not built yet")
