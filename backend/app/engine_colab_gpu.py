@@ -23,7 +23,7 @@ from .engine_photo import (
     _apply_night_curve,
     _apply_vibrance,
     _auto_white_balance_and_stretch,
-    _preserve_exposure,
+    _preserve_original_colors,
     _save_bgr,
 )
 
@@ -367,20 +367,19 @@ def enhance_photo_cuda(
         if faces_detected > 0:
             engine_tags.append(f"GFPGAN Face AI ({faces_detected})")
 
-    # Natural, faithful finishing — NEVER shifts sunrise/sunset colors!
-    report(86, "Polishing color & lighting")
+    # Strictly lock 100% original colors (LAB a/b) while keeping 100% of NVIDIA GPU Neural HD details & grain removal!
+    # Colors ONLY change when the user explicitly selects Vivid ("color") or Old Photo ("old_restore").
+    report(86, "Locking original colors (details & grain only)")
     if mode == "color":
         work = _apply_filmic_s_curve(work, contrast=0.14)
         work = _apply_vibrance(work, 0.26)
-    elif mode in ("ai_uhd", "portrait"):
-        work = _apply_filmic_s_curve(work, contrast=0.06)
-        work = _apply_vibrance(work, 0.08)
-        ref_matched = (
-            cv2.resize(orig_bgr, (work.shape[1], work.shape[0]), interpolation=cv2.INTER_AREA)
-            if work.shape[:2] != orig_bgr.shape[:2]
-            else orig_bgr
+    elif mode != "old_restore":
+        work = _preserve_original_colors(
+            work,
+            orig_bgr,
+            clean_chroma_noise=True,
+            lock_exposure=(mode != "night"),
         )
-        work = _preserve_exposure(work, ref_matched)
 
     if any(abs(v) > 1 for v in (manual_sharpness, manual_denoise, manual_brightness, manual_vibrance)):
         work = _apply_manual_adjustments(

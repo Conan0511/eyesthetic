@@ -10,6 +10,7 @@ from typing import Any, Callable, Dict, Optional
 import httpx
 from PIL import Image
 
+from .engine_photo import _load_bgr_oriented, _preserve_original_colors, _save_bgr
 from .engine_video import probe_video
 
 ProgressCallback = Callable[[int, str], None]
@@ -170,6 +171,17 @@ def enhance_with_replicate(
                 dl = client.get(out_url, timeout=180.0)
                 dl.raise_for_status()
                 output_path.write_bytes(dl.content)
+                # Lock exact original colors (details & grain only!) unless Vivid/Old Photo requested
+                if media_type == "photo" and mode not in ("color", "old_restore"):
+                    try:
+                        orig_bgr, alpha = _load_bgr_oriented(input_path)
+                        enh_bgr, _ = _load_bgr_oriented(output_path)
+                        locked = _preserve_original_colors(
+                            enh_bgr, orig_bgr, clean_chroma_noise=True, lock_exposure=(mode != "night")
+                        )
+                        _save_bgr(output_path, locked, alpha=alpha, ext=output_path.suffix)
+                    except Exception:
+                        pass
                 break
             if status in ("failed", "canceled"):
                 raise RuntimeError(f"Cloud AI job {status}: {data.get('error')}")

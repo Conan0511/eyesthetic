@@ -148,26 +148,14 @@ def _build_vf_chain(
         if scale_f:
             filters.append(scale_f)
 
-    # 3. Tone, Lighting & Color Restoration (Mode-specific)
+    # 3. Tone & Color Restoration — ZERO color change in Auto/AI UHD/Portrait/Denoise/Night!
+    # Only explicit "Vivid" (color) and "Old Photo" (old_restore) alter color/saturation.
     if mode == "night":
-        # Lift dark shadows strongly while protecting highlights
-        p15 = round(0.15 + 0.14 * s, 3)
-        p45 = round(0.45 + 0.14 * s, 3)
-        p80 = round(0.80 + 0.06 * s, 3)
+        # Lift dark shadows gently without altering hue or saturation
+        p15 = round(0.15 + 0.12 * s, 3)
+        p45 = round(0.45 + 0.11 * s, 3)
+        p80 = round(0.80 + 0.04 * s, 3)
         filters.append(f"curves=master='0/0 0.03/0.04 0.15/{p15} 0.45/{p45} 0.80/{p80} 1/1'")
-        sat = round(1.0 + 0.18 * s, 3)
-        con = round(1.0 + 0.08 * s, 3)
-        filters.append(f"eq=contrast={con}:saturation={sat}")
-        filters.append(f"vibrance=intensity={round(0.16 * s, 3)}")
-    elif mode == "portrait":
-        # Warm healthy fill-light lift + soft highlight roll-off
-        p25 = round(0.25 + 0.06 * s, 3)
-        p55 = round(0.55 + 0.05 * s, 3)
-        filters.append(f"curves=master='0/0 0.25/{p25} 0.55/{p55} 1/1'")
-        rm = round(0.035 * s, 3)
-        bm = round(-0.025 * s, 3)
-        filters.append(f"colorbalance=rm={rm}:bm={bm}")
-        filters.append(f"vibrance=intensity={round(0.14 * s, 3)}")
     elif mode == "old_restore":
         # Restore faded blacks/whites & bring back vintage colors
         lo = round(0.03 * s, 3)
@@ -177,19 +165,12 @@ def _build_vf_chain(
         filters.append(f"vibrance=intensity={round(0.24 * s, 3)}")
         filters.append("gradfun=strength=1.2:radius=16")
     elif mode == "color":
-        # Cinematic S-curve + vivid vibrance
+        # Cinematic S-curve + vivid vibrance (explicit Vivid mode only)
         p25 = round(0.25 - 0.045 * s, 3)
         p75 = round(0.75 + 0.045 * s, 3)
         filters.append(f"curves=master='0/0 0.25/{p25} 0.5/0.5 0.75/{p75} 1/1'")
         filters.append(f"eq=contrast={round(1.0 + 0.14 * s, 3)}:saturation={round(1.0 + 0.26 * s, 3)}")
         filters.append(f"vibrance=intensity={round(0.36 * s, 3)}")
-    elif mode == "ai_uhd":
-        # Balanced HD clarity pop
-        p25 = round(0.25 - 0.022 * s, 3)
-        p75 = round(0.75 + 0.025 * s, 3)
-        filters.append(f"curves=master='0/0 0.25/{p25} 0.5/0.51 0.75/{p75} 1/1'")
-        filters.append(f"eq=contrast={round(1.0 + 0.09 * s, 3)}:saturation={round(1.0 + 0.12 * s, 3)}")
-        filters.append(f"vibrance=intensity={round(0.14 * s, 3)}")
 
     # Manual brightness & vibrance overrides
     if abs(brightness) > 1 or abs(vibrance) > 1:

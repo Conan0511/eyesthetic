@@ -334,6 +334,56 @@ def _preserve_exposure(enhanced_bgr: np.ndarray, ref_bgr: np.ndarray) -> np.ndar
     return enhanced_bgr
 
 
+def _preserve_original_colors(
+    enhanced_bgr: np.ndarray,
+    ref_bgr: np.ndarray,
+    *,
+    clean_chroma_noise: bool = True,
+    lock_exposure: bool = True,
+) -> np.ndarray:
+    """
+    Mathematically lock the photo's EXACT original colors (LAB a/b channels) while keeping
+    100% of the enhanced Luminance (L) HD detail clarity and grain removal!
+    Optionally cleans only tiny high-frequency color speckles with zero hue/saturation drift.
+    """
+    eh, ew = enhanced_bgr.shape[:2]
+    if ref_bgr.shape[:2] != (eh, ew):
+        interp = cv2.INTER_AREA if ref_bgr.shape[1] > ew else cv2.INTER_LANCZOS4
+        ref_matched = cv2.resize(ref_bgr, (ew, eh), interpolation=interp)
+    else:
+        ref_matched = ref_bgr
+
+    ref_lab = cv2.cvtColor(ref_matched, cv2.COLOR_BGR2LAB)
+    enh_lab = cv2.cvtColor(enhanced_bgr, cv2.COLOR_BGR2LAB)
+
+    l_enh = enh_lab[:, :, 0].astype(np.float32)
+    if lock_exposure:
+        drift = float(np.mean(l_enh)) - float(np.mean(ref_lab[:, :, 0]))
+        if abs(drift) > 0.20:
+            l_enh = np.clip(l_enh - drift, 0, 255)
+    l_out = l_enh.astype(np.uint8)
+
+    a_ref = ref_lab[:, :, 1]
+    b_ref = ref_lab[:, :, 2]
+
+    if clean_chroma_noise:
+        # Remove only ugly color speckles in LAB a/b without shifting local hue or saturation!
+        max_d = max(eh, ew)
+        sc = min(1.0, 1200.0 / float(max_d))
+        cw, ch = max(16, int(ew * sc)), max(16, int(eh * sc))
+        a_sm = cv2.resize(a_ref, (cw, ch), interpolation=cv2.INTER_AREA)
+        b_sm = cv2.resize(b_ref, (cw, ch), interpolation=cv2.INTER_AREA)
+        a_cl = cv2.resize(cv2.bilateralFilter(a_sm, d=7, sigmaColor=16, sigmaSpace=14), (ew, eh), interpolation=cv2.INTER_LINEAR)
+        b_cl = cv2.resize(cv2.bilateralFilter(b_sm, d=7, sigmaColor=16, sigmaSpace=14), (ew, eh), interpolation=cv2.INTER_LINEAR)
+        a_out = cv2.addWeighted(a_cl, 0.78, a_ref, 0.22, 0)
+        b_out = cv2.addWeighted(b_cl, 0.78, b_ref, 0.22, 0)
+    else:
+        a_out = a_ref
+        b_out = b_ref
+
+    return cv2.cvtColor(cv2.merge([l_out, a_out, b_out]), cv2.COLOR_LAB2BGR)
+
+
 def _soft_dynamic_range(bgr: np.ndarray, blend: float = 0.35) -> np.ndarray:
     """Gently removes flatness/haze by expanding luminance range without clipping highlights or crushing blacks."""
     lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
@@ -425,14 +475,10 @@ def _portrait_face_refine(bgr: np.ndarray) -> Tuple[np.ndarray, int]:
     mask = cv2.GaussianBlur(mask, (blur_k, blur_k), 0)
     mask_3 = mask[:, :, None]
 
-    smooth = cv2.bilateralFilter(bgr, d=9, sigmaColor=42, sigmaSpace=42)
-    polished = cv2.addWeighted(smooth, 0.45, bgr, 0.55, 0)
-    lab = cv2.cvtColor(polished, cv2.COLOR_BGR2LAB).astype(np.float32)
-    lab[:, :, 0] = np.clip(lab[:, :, 0] * 1.06 + 4.0, 0, 255)
-    lab[:, :, 1] = np.clip(lab[:, :, 1] + 1.2, 0, 255)
-    lab[:, :, 2] = np.clip(lab[:, :, 2] + 1.5, 0, 255)
-    face_ready = cv2.cvtColor(lab.astype(np.uint8), cv2.COLOR_LAB2BGR)
-    face_ready = _luma_unsharp(face_ready, amount=0.65, radius=1.1, threshold=5)
+    smooth = cv2.bilateralFilter(bgr, d=9, sigmaColor=38, sigmaSpace=38)
+    polished = cv2.addWeighted(smooth, 0.42, bgr, 0.58, 0)
+    # Zero color tint — sharpen facial details (eyes/lashes) while keeping exact natural skin tone
+    face_ready = _luma_unsharp(polished, amount=0.60, radius=1.1, threshold=5)
 
     blended = (face_ready.astype(np.float32) * mask_3 + bgr.astype(np.float32) * (1.0 - mask_3))
     return np.clip(blended, 0, 255).astype(np.uint8), len(faces)
@@ -513,9 +559,9 @@ def _analyze_photo_scene(bgr: np.ndarray) -> Dict[str, Any]:
         faces = detector.detectMultiScale(small_gray, scaleFactor=1.12, minNeighbors=5, minSize=(32, 32))
         faces_count = len(faces)
 
-    # Strict scene detection: NEVER mistake warm sunrises/sunsets/golden-hour for faded vintage photos!
-    is_dark = mean_luma < 66.0 or dark_ratio > 0.56
-    is_faded = (not is_dark) and (std_luma < 28.0 and dyn_range < 95.0 and sat_p90 < 65.0)
+    # Auto mode NEVER changes colors or triggers Old Photo color shifts!
+    # Only cleans grain, restores crisp HD details, and lifts truly pitch-black night scenes.
+    is_dark = mean_luma < 52.0 or dark_ratio > 0.65
     is_blurry = lap_var < 140.0
     is_low_res = max_dim <= 1200
     has_dense_text = _looks_like_text_or_document(bgr)
@@ -523,19 +569,16 @@ def _analyze_photo_scene(bgr: np.ndarray) -> Dict[str, Any]:
     reasons = []
     if is_dark:
         chosen_mode = "night"
-        reasons.append("Rescued low-light shadows & grain")
-    elif is_faded:
-        chosen_mode = "old_restore"
-        reasons.append("Restored faded colors & balance")
+        reasons.append("Cleaned low-light grain & lifted dark shadows")
     elif faces_count > 0:
         chosen_mode = "portrait"
-        reasons.append(f"Polished portrait ({faces_count} face{'s' if faces_count > 1 else ''})")
+        reasons.append(f"Clarified portrait details & grain ({faces_count} face{'s' if faces_count > 1 else ''})")
     else:
         chosen_mode = "ai_uhd"
         if has_dense_text:
-            reasons.append("Sharpened crisp text & details")
+            reasons.append("Clarified crisp text & details (original colors)")
         else:
-            reasons.append("Sharpened blurry details" if is_blurry else "Boosted HD clarity, lighting & color")
+            reasons.append("Clarified HD details & removed grain" if is_blurry else "Enhanced HD clarity & removed grain")
 
     if faces_count > 0 and chosen_mode != "portrait":
         reasons.append("Refined face clarity")
@@ -671,47 +714,42 @@ def enhance_photo(
     if mode == "ai_uhd":
         if has_dense_text:
             work = _silky_edge_polish(work, smooth_mix=0.25)
-            work = _edge_aware_detail_boost(work, detail_mix=0.22, texture_gain=0.35, preserve_brightness=True)
-            work = _apply_vibrance(work, 0.08)
+            work = _edge_aware_detail_boost(work, detail_mix=0.26, texture_gain=0.38, preserve_brightness=True)
         else:
-            # 1) Real 4K chroma + shadow-targeted grain cleanup (removes dark ISO grain & sky blotches without smearing clouds!)
+            # 1) Real 4K chroma + shadow-targeted grain cleanup (removes dark ISO grain & sky blotches!)
             if not ai_ran:
-                work = _smart_pro_denoise(work, strength=1.0)
-            # 2) Shadow-safe optical clarity (never re-amplifies shadow grain, never over-crispy!)
+                work = _smart_pro_denoise(work, strength=1.05)
+            # 2) Crisp shadow-safe HD detail clarity (clearer details, ZERO grain amplification!)
             work = _edge_aware_detail_boost(
                 work,
-                detail_mix=0.26 if not ai_ran else 0.16,
-                texture_gain=0.28 if not ai_ran else 0.18,
+                detail_mix=0.32 if not ai_ran else 0.18,
+                texture_gain=0.34 if not ai_ran else 0.20,
                 preserve_brightness=True,
             )
-            # 3) Subtle filmic depth + faithful natural color richness (ZERO hue/white-balance shift & ZERO brightness drift!)
-            work = _apply_filmic_s_curve(work, contrast=0.08)
-            work = _apply_vibrance(work, 0.11)
-            work = _preserve_exposure(work, orig_bgr)
+        # 3) Strictly preserve 100% original colors & brightness — ZERO color/hue/saturation change!
+        work = _preserve_original_colors(work, orig_bgr, clean_chroma_noise=True, lock_exposure=True)
     elif mode == "portrait":
         if not ai_ran:
-            work = _smart_pro_denoise(work, strength=0.90)
+            work = _smart_pro_denoise(work, strength=0.95)
         work, faces_detected = _portrait_face_refine(work)
         work = _edge_aware_detail_boost(
             work,
-            detail_mix=0.20 if not ai_ran else 0.12,
-            texture_gain=0.22 if not ai_ran else 0.14,
+            detail_mix=0.24 if not ai_ran else 0.14,
+            texture_gain=0.26 if not ai_ran else 0.16,
             preserve_brightness=True,
         )
-        work = _apply_vibrance(work, 0.10)
-        work = _preserve_exposure(work, orig_bgr)
+        work = _preserve_original_colors(work, orig_bgr, clean_chroma_noise=True, lock_exposure=True)
         if faces_detected > 0:
             engine_tags.append(f"Face Refine ({faces_detected} face{'s' if faces_detected > 1 else ''})")
     elif mode == "night":
-        work = _apply_clahe_lab(work, clip_limit=1.4, grid=8)
         work = _edge_aware_detail_boost(
             work,
-            detail_mix=0.22 if not ai_ran else 0.14,
-            texture_gain=0.24 if not ai_ran else 0.14,
+            detail_mix=0.24 if not ai_ran else 0.14,
+            texture_gain=0.26 if not ai_ran else 0.14,
             preserve_brightness=False,
         )
-        work = _apply_filmic_s_curve(work, contrast=0.10)
-        work = _apply_vibrance(work, 0.16)
+        # Keep exact original hue/saturation — only lift dark luminance & clean grain!
+        work = _preserve_original_colors(work, orig_bgr, clean_chroma_noise=True, lock_exposure=False)
     elif mode == "old_restore":
         work = _apply_clahe_lab(work, clip_limit=1.5, grid=8)
         work = _edge_aware_detail_boost(
@@ -722,8 +760,8 @@ def enhance_photo(
         )
         work = _apply_vibrance(work, 0.18)
     elif mode == "denoise":
-        work = _edge_aware_detail_boost(work, detail_mix=0.18, texture_gain=0.22, preserve_brightness=True)
-        work = _apply_vibrance(work, 0.08)
+        work = _edge_aware_detail_boost(work, detail_mix=0.20, texture_gain=0.24, preserve_brightness=True)
+        work = _preserve_original_colors(work, orig_bgr, clean_chroma_noise=True, lock_exposure=True)
     elif mode == "color":
         if not ai_ran:
             work = _smart_pro_denoise(work, strength=0.85)
