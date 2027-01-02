@@ -26,6 +26,7 @@ except Exception:
 
 from .engine_cloud import enhance_with_colab_gpu, enhance_with_replicate
 from .engine_colab_gpu import enhance_photo_cuda, get_cuda_gpu_name, has_cuda_gpu
+from .engine_dped import has_dped
 from .engine_photo import enhance_photo, has_realesrgan
 from .engine_video import enhance_video, probe_video
 from .jobs import OUTPUTS_DIR, UPLOADS_DIR, job_store
@@ -91,6 +92,7 @@ def capabilities() -> Dict[str, Any]:
     return {
         "app_name": "Eyesthetic",
         "realesrgan_available": has_realesrgan(),
+        "dped_available": has_dped(),
         "ffmpeg_available": shutil.which("ffmpeg") is not None,
         "gpu_name": _detect_gpu_name(),
         "lan_ip": lan_ip,
@@ -103,8 +105,15 @@ def capabilities() -> Dict[str, Any]:
                 "id": "auto",
                 "name": "Auto Magic",
                 "badge": "1-Click",
-                "short": "AI automatically detects what your photo or video needs",
+                "short": "AI automatically enhances clarity, grain & DPED depth with original colors",
                 "supports": ["photo", "video"],
+            },
+            {
+                "id": "dped",
+                "name": "DSLR AI (DPED)",
+                "badge": "Canon 70D",
+                "short": "Official DPED neural network transforming phone shots into DSLR quality",
+                "supports": ["photo"],
             },
             {
                 "id": "ai_uhd",

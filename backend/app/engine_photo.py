@@ -10,6 +10,8 @@ import cv2
 import numpy as np
 from PIL import Image, ImageOps
 
+from .engine_dped import has_dped, run_dped_cnn
+
 try:
     import pillow_heif
 
@@ -725,6 +727,7 @@ def enhance_photo(
     strength = max(0.0, min(100.0, strength))
     use_ai = bool(settings.get("use_ai_upscale", True))
     ai_model = str(settings.get("ai_model", "realesrgan-x4plus"))
+    dped_variant = str(settings.get("dped_variant", "sony"))
 
     manual_sharpness = float(settings.get("sharpness", 0))
     manual_denoise = float(settings.get("denoise", 0))
@@ -815,15 +818,48 @@ def enhance_photo(
     report(70, "Enhancing sharpness, lighting & color")
     faces_detected = 0
 
-    if mode == "ai_uhd":
+    if mode == "dped":
+        # Official aiff22/DPED DSLR-Quality Photo Enhancement (Smartphone -> Canon 70D DSLR!)
+        # 1) Clean sensor/JPEG noise cleanly first so DPED CNN never amplifies grain
+        clean_base = _smart_pro_denoise(work, strength=0.95, detail_level=0.35)
+        dped_out = run_dped_cnn(
+            clean_base,
+            variant=dped_variant,
+            preserve_colors=False,
+            color_blend=0.85,
+            on_progress=on_progress,
+        )
+        if dped_out is not None:
+            # Blend 82% DPED DSLR with clean full-res base for rich, natural Canon 70D look (never overcooked!)
+            work = cv2.addWeighted(dped_out, 0.82, clean_base, 0.18, 0)
+            ai_ran = True
+            v_label = "iPhone→DSLR" if dped_variant == "iphone" else "Sony→DSLR"
+            engine_tags = [f"DPED ResNet CNN ({v_label}) + 4K Detail Transfer"]
+        else:
+            work = _smart_pro_denoise(work, strength=1.0, detail_level=1.0)
+    elif mode == "ai_uhd":
         if has_dense_text:
             work = _silky_edge_polish(work, smooth_mix=0.25)
             work = _edge_aware_detail_boost(work, detail_mix=0.26, texture_gain=0.38, preserve_brightness=True)
             work = _preserve_original_colors(work, orig_bgr, clean_chroma_noise=True, lock_exposure=True)
         else:
-            # Silky DSLR-smooth noise removal + structure-gated crisp HD clarity (ZERO sky artifacts, ZERO color shift!)
+            # 1) Universal noise-adaptive full-res clean & optical clarity
             if not ai_ran:
-                work = _smart_pro_denoise(work, strength=1.10, detail_level=1.05)
+                work = _smart_pro_denoise(work, strength=1.05, detail_level=0.95)
+                # 2) Subtle DPED neural DSLR micro-tone & clarity refinement (with 100% original color lock!)
+                if use_ai and has_dped(dped_variant):
+                    dped_luma = run_dped_cnn(
+                        work,
+                        variant=dped_variant,
+                        preserve_colors=True,
+                        on_progress=on_progress,
+                    )
+                    if dped_luma is not None:
+                        # Blend 42% DPED DSLR luminance depth + lock exact original colors & exposure!
+                        work = cv2.addWeighted(dped_luma, 0.42, work, 0.58, 0)
+                        work = _preserve_original_colors(work, orig_bgr, clean_chroma_noise=True, lock_exposure=True)
+                        ai_ran = True
+                        engine_tags.append("DPED Neural DSLR Clarity")
             else:
                 work = _smart_pro_denoise(work, strength=0.65, detail_level=0.45)
                 work = _preserve_original_colors(work, orig_bgr, clean_chroma_noise=True, lock_exposure=True)

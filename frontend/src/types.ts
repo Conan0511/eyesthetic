@@ -2,6 +2,7 @@ export type MediaType = "photo" | "video";
 
 export type EnhancementModeId =
   | "auto"
+  | "dped"
   | "ai_uhd"
   | "portrait"
   | "night"
@@ -14,6 +15,7 @@ export type PhotoScale = 1 | 2 | 4;
 export type AiModelName = "realesrgan-x4plus" | "realesr-animevideov3" | "realesrgan-x4plus-anime";
 
 export type CloudModelId = "topaz" | "realesrgan";
+export type DpedVariant = "sony" | "iphone";
 
 export interface EnhancementSettings {
   mode: EnhancementModeId;
@@ -22,6 +24,7 @@ export interface EnhancementSettings {
   resolution?: VideoResolution; // Optional override (Auto picks smart default)
   use_ai_upscale: boolean;
   ai_model: AiModelName;
+  dped_variant?: DpedVariant;
   fps_boost: boolean;
   use_cloud_ai: boolean;
   cloud_model?: CloudModelId;
@@ -77,6 +80,7 @@ export interface ModeInfo {
 export interface Capabilities {
   app_name: string;
   realesrgan_available: boolean;
+  dped_available?: boolean;
   ffmpeg_available: boolean;
   gpu_name: string;
   lan_ip: string;
@@ -94,6 +98,7 @@ export const DEFAULT_SETTINGS: EnhancementSettings = {
   resolution: undefined,
   use_ai_upscale: true,
   ai_model: "realesrgan-x4plus",
+  dped_variant: "sony",
   fps_boost: false,
   use_cloud_ai: false,
   sharpness: 0,

@@ -27,8 +27,8 @@ const VISUAL_CARDS: Array<{
     accent: "from-[#6366f1]/40",
   },
   {
-    id: "color",
-    title: "Ultra HD Color",
+    id: "dped",
+    title: "DSLR AI",
     image: "/showcase-scenic-after.jpg",
     accent: "from-[#0ea5e9]/40",
   },

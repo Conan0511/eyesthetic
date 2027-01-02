@@ -16,6 +16,7 @@ try:
 except Exception:
     pass
 
+from .engine_dped import has_dped, run_dped_cnn
 from .engine_photo import (
     _analyze_photo_scene,
     _apply_filmic_s_curve,
@@ -369,10 +370,16 @@ def enhance_photo_cuda(
             engine_tags.append(f"GFPGAN Face AI ({faces_detected})")
 
     # Strictly lock 100% original colors (LAB a/b) + silky noise smoothing on flat skies/shadows while keeping
-    # 100% of NVIDIA GPU Neural HD details! Colors ONLY change in explicit Vivid or Old Photo mode.
-    report(86, "Smoothing residual noise & locking original colors")
+    # 100% of NVIDIA GPU Neural HD details! In explicit DSLR ("dped") mode, apply DPED Canon 70D neural look.
+    report(86, "Applying DPED / noise cleanup & finishing")
     work = _smart_pro_denoise(work, strength=0.65, detail_level=0.35)
-    if mode == "color":
+    if mode == "dped" and has_dped(str(settings.get("dped_variant", "sony"))):
+        dped_variant = str(settings.get("dped_variant", "sony"))
+        dped_out = run_dped_cnn(work, variant=dped_variant, preserve_colors=False, color_blend=0.85, on_progress=on_progress)
+        if dped_out is not None:
+            work = cv2.addWeighted(dped_out, 0.82, work, 0.18, 0)
+            engine_tags.append(f"DPED ResNet ({'iPhone→DSLR' if dped_variant == 'iphone' else 'Sony→DSLR'})")
+    elif mode == "color":
         work = _apply_filmic_s_curve(work, contrast=0.14)
         work = _apply_vibrance(work, 0.26)
     elif mode != "old_restore":

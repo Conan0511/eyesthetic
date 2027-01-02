@@ -39,9 +39,9 @@ interface StudioWorkspaceProps {
 
 const SIMPLE_PRESETS: Array<{ id: EnhancementModeId; label: string }> = [
   { id: "auto", label: "Auto" },
+  { id: "dped", label: "DSLR" },
   { id: "portrait", label: "Portrait" },
   { id: "night", label: "Night" },
-  { id: "old_restore", label: "Old Photo" },
   { id: "color", label: "Vivid" },
 ];
 
@@ -79,6 +79,7 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
       prev.scale !== settings.scale ||
       prev.resolution !== settings.resolution ||
       prev.use_ai_upscale !== settings.use_ai_upscale ||
+      prev.dped_variant !== settings.dped_variant ||
       prev.fps_boost !== settings.fps_boost ||
       prev.use_cloud_ai !== settings.use_cloud_ai ||
       prev.sharpness !== settings.sharpness ||
@@ -271,6 +272,38 @@ export const StudioWorkspace: React.FC<StudioWorkspaceProps> = ({
                 </div>
               )}
             </div>
+
+            {mediaType === "photo" && (
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm text-white/75">DPED Style</span>
+                <div className="inline-flex p-1 rounded-full bg-white/[0.06] border border-white/10">
+                  <button
+                    type="button"
+                    disabled={isRunning}
+                    onClick={() => update("dped_variant", "sony")}
+                    className={`px-3.5 py-1 rounded-full text-xs font-semibold transition ${
+                      (settings.dped_variant ?? "sony") === "sony"
+                        ? "bg-white text-[#0d101b]"
+                        : "text-white/70"
+                    }`}
+                  >
+                    Balanced
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isRunning}
+                    onClick={() => update("dped_variant", "iphone")}
+                    className={`px-3.5 py-1 rounded-full text-xs font-semibold transition ${
+                      settings.dped_variant === "iphone"
+                        ? "bg-white text-[#0d101b]"
+                        : "text-white/70"
+                    }`}
+                  >
+                    Bright
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-4">
               {[
