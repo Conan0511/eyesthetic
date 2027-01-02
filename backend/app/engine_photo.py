@@ -852,6 +852,7 @@ def enhance_photo(
                         work,
                         variant=dped_variant,
                         preserve_colors=True,
+                        max_side=640,
                         on_progress=on_progress,
                     )
                     if dped_luma is not None:
