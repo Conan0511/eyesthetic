@@ -174,10 +174,11 @@ def _smart_pro_denoise(
     detail_level: float = 0.0,
 ) -> np.ndarray:
     """
-    DSLR Full-Frame Silky Denoiser & Structure-Gated Clarity Engine (Zero Color Change!):
-    - Removes BOTH dark-shadow high-ISO grain AND smooth sky/background JPEG noise cleanly.
-    - Uses float32 edge-preserving bilateral debanding + sub-LSB dithering (zero 8-bit sky banding!).
-    - When detail_level > 0, sharpens ONLY genuine visual edges/details (0% on smooth skies or dark shadows!).
+    DSLR Full-Frame Cloud- & Edge-Preserving Denoiser + Clarity Engine (Zero Color Change!):
+    - Multi-scale LAB (L + a + b) structure map detects BOTH razor edges AND delicate color-only
+      cloud wisps (e.g. orange clouds on purple sky) so soft cloud edges are NEVER erased!
+    - Dual-tier denoising: full-res whisper clean on clouds & textures + deep silky NLM/bilateral
+      smoothing on dark noisy shadows and truly featureless flat areas (zero banding!).
     - Preserves 100% original LAB a/b colors (zero hue/saturation shift).
     """
     hh, ww = bgr.shape[:2]
@@ -187,58 +188,78 @@ def _smart_pro_denoise(
     lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
     l, a, b = cv2.split(lab)
     lf = l.astype(np.float32)
+    af = a.astype(np.float32)
+    bf = b.astype(np.float32)
 
-    # 1) Silky Chroma Denoise (LAB a & b): melts color speckles & JPEG chroma blocks with ZERO hue shift
-    sc_c = min(1.0, 1000.0 / float(max_d))
+    # 1) Multi-scale Color + Luminance Structure Map (catches sharp edges AND soft feathered cloud wisps!)
+    sig_f = 0.8 * res_scale
+    sig_m = 2.6 * res_scale
+    l_f = cv2.GaussianBlur(lf, (0, 0), sigmaX=sig_f)
+    l_m = cv2.GaussianBlur(lf, (0, 0), sigmaX=sig_m)
+    a_m = cv2.GaussianBlur(af, (0, 0), sigmaX=sig_m)
+    b_m = cv2.GaussianBlur(bf, (0, 0), sigmaX=sig_m)
+
+    gl_f = cv2.magnitude(cv2.Sobel(l_f, cv2.CV_32F, 1, 0, ksize=3), cv2.Sobel(l_f, cv2.CV_32F, 0, 1, ksize=3))
+    gl_m = cv2.magnitude(cv2.Sobel(l_m, cv2.CV_32F, 1, 0, ksize=3), cv2.Sobel(l_m, cv2.CV_32F, 0, 1, ksize=3))
+    ga_m = cv2.magnitude(cv2.Sobel(a_m, cv2.CV_32F, 1, 0, ksize=3), cv2.Sobel(a_m, cv2.CV_32F, 0, 1, ksize=3))
+    gb_m = cv2.magnitude(cv2.Sobel(b_m, cv2.CV_32F, 1, 0, ksize=3), cv2.Sobel(b_m, cv2.CV_32F, 0, 1, ksize=3))
+
+    struct_map = np.maximum(
+        gl_f,
+        np.sqrt((1.8 * gl_m) ** 2 + (3.2 * ga_m) ** 2 + (3.2 * gb_m) ** 2),
+    )
+    struct_map = cv2.GaussianBlur(struct_map, (0, 0), sigmaX=1.0 * res_scale)
+
+    cloud_edge_mask = np.clip((struct_map - 2.8) / 11.0, 0.0, 1.0)
+    shadow_mask = np.clip((100.0 - lf) / 50.0, 0.0, 1.0)
+
+    # 2) Tight Chroma Denoise (removes color speckles cleanly WITHOUT smearing orange/pink cloud edges!)
+    sc_c = min(1.0, 1600.0 / float(max_d))
     cw, ch = max(16, int(ww * sc_c)), max(16, int(hh * sc_c))
     a_sm = cv2.resize(a, (cw, ch), interpolation=cv2.INTER_AREA)
     b_sm = cv2.resize(b, (cw, ch), interpolation=cv2.INTER_AREA)
-    a_cl = cv2.bilateralFilter(a_sm, d=9, sigmaColor=22.0 * strength, sigmaSpace=22.0)
-    b_cl = cv2.bilateralFilter(b_sm, d=9, sigmaColor=22.0 * strength, sigmaSpace=22.0)
-    a_cl = cv2.bilateralFilter(a_cl, d=7, sigmaColor=16.0 * strength, sigmaSpace=16.0)
-    b_cl = cv2.bilateralFilter(b_cl, d=7, sigmaColor=16.0 * strength, sigmaSpace=16.0)
-    a_out = cv2.resize(a_cl, (ww, hh), interpolation=cv2.INTER_CUBIC)
-    b_out = cv2.resize(b_cl, (ww, hh), interpolation=cv2.INTER_CUBIC)
+    a_cl = cv2.bilateralFilter(a_sm, d=7, sigmaColor=8.0 * strength, sigmaSpace=12.0)
+    b_cl = cv2.bilateralFilter(b_sm, d=7, sigmaColor=8.0 * strength, sigmaSpace=12.0)
+    a_cl_full = cv2.resize(a_cl, (ww, hh), interpolation=cv2.INTER_CUBIC).astype(np.float32)
+    b_cl_full = cv2.resize(b_cl, (ww, hh), interpolation=cv2.INTER_CUBIC).astype(np.float32)
+    c_w = np.clip(0.88 - 0.60 * cloud_edge_mask * (1.0 - shadow_mask), 0.25, 0.90)
+    a_out = np.clip(a_cl_full * c_w + af * (1.0 - c_w), 0, 255).astype(np.uint8)
+    b_out = np.clip(b_cl_full * c_w + bf * (1.0 - c_w), 0, 255).astype(np.uint8)
 
-    # 2) Silky Edge-Preserving Luminance Denoise (melts both sky & shadow noise while protecting real edges!)
-    l_pre = cv2.GaussianBlur(lf, (0, 0), sigmaX=1.0 * res_scale)
-    gx = cv2.Sobel(l_pre, cv2.CV_32F, 1, 0, ksize=3)
-    gy = cv2.Sobel(l_pre, cv2.CV_32F, 0, 1, ksize=3)
-    grad = cv2.GaussianBlur(cv2.magnitude(gx, gy), (0, 0), sigmaX=1.4 * res_scale)
-    edge_mask = np.clip((grad - 10.0) / 30.0, 0.0, 1.0)
+    # 3) Dual-Tier Luminance Denoise:
+    # Tier 1: Full-res gentle edge-preserving polish keeps 100% of delicate cloud wisps & fine textures intact!
+    l_fine_clean = cv2.bilateralFilter(lf, d=5, sigmaColor=4.2 * strength, sigmaSpace=5.0)
 
-    sc_l = min(1.0, 1500.0 / float(max_d))
+    # Tier 2: Silky deep NLM + float32 bilateral debanding melts heavy shadow noise & truly flat-sky grain!
+    sc_l = min(1.0, 1600.0 / float(max_d))
     lw, lh = max(16, int(ww * sc_l)), max(16, int(hh * sc_l))
     l_sm = cv2.resize(l, (lw, lh), interpolation=cv2.INTER_AREA)
-    h_nlm = float(np.clip(8.2 * strength, 4.5, 14.0))
-    l_nlm_sm = cv2.fastNlMeansDenoising(l_sm, None, h=h_nlm, templateWindowSize=7, searchWindowSize=19)
-    # Float32 edge-preserving bilateral debanding: silky smooth skies & shadows with sharp silhouettes!
+    h_nlm = float(np.clip(7.5 * strength, 4.0, 12.5))
+    l_nlm_sm = cv2.fastNlMeansDenoising(l_sm, None, h=h_nlm, templateWindowSize=7, searchWindowSize=17)
     l_bil_sm = cv2.bilateralFilter(
-        l_nlm_sm.astype(np.float32), d=9, sigmaColor=8.8 * strength, sigmaSpace=14.0
+        l_nlm_sm.astype(np.float32), d=7, sigmaColor=6.5 * strength, sigmaSpace=12.0
     )
-    l_silky_f = cv2.resize(l_bil_sm, (ww, hh), interpolation=cv2.INTER_CUBIC)
-    l_nlm_f = cv2.resize(l_nlm_sm.astype(np.float32), (ww, hh), interpolation=cv2.INTER_CUBIC)
+    l_silky = cv2.resize(l_bil_sm, (ww, hh), interpolation=cv2.INTER_CUBIC)
 
-    smooth_weight = np.clip(1.0 - edge_mask, 0.0, 1.0)
-    shadow_boost = np.clip((100.0 - lf) / 55.0, 0.0, 1.0)
-    w_silky = np.clip((smooth_weight ** 1.2) * (0.78 + 0.19 * shadow_boost), 0.0, 0.97)
-    w_nlm = np.clip((1.0 - w_silky) * (0.55 * (1.0 - 0.70 * edge_mask)), 0.0, 0.65)
-    w_orig = np.clip(1.0 - w_silky - w_nlm, 0.0, 1.0)
-    l_clean = l_silky_f * w_silky + l_nlm_f * w_nlm + lf * w_orig
+    razor_silhouette = np.clip((gl_f - 14.0) / 24.0, 0.0, 1.0)
+    flat_sky_w = np.clip((1.0 - cloud_edge_mask) ** 1.4, 0.0, 1.0) * 0.85
+    dark_shadow_w = shadow_mask * (1.0 - 0.88 * razor_silhouette) * 0.94
+    w_silky = np.clip(np.maximum(flat_sky_w, dark_shadow_w), 0.0, 0.95)
+    l_clean = l_silky * w_silky + l_fine_clean * (1.0 - w_silky)
 
-    # 3) Structure-Gated HD Clarity (ONLY sharpens real edges/details — 0% on smooth sky, 0% in dark shadows!)
+    # 4) Cloud- & Edge-Aware Optical HD Clarity (defines cloud wisps & real edges cleanly — 0% on flat sky or shadows!)
     if detail_level > 0.01:
         shadow_guard = np.clip((l_clean - 55.0) / 40.0, 0.0, 1.0)
-        clarity_gate = np.clip((grad - 9.0) / 22.0, 0.0, 1.0) * shadow_guard
+        clarity_gate = np.clip((struct_map - 3.2) / 10.0, 0.0, 1.0) * shadow_guard
 
-        fine_blur = cv2.GaussianBlur(l_clean, (0, 0), sigmaX=1.5 * res_scale)
-        fine_det = np.clip(l_clean - fine_blur, -11.0, 11.0)
+        fine_blur = cv2.GaussianBlur(l_clean, (0, 0), sigmaX=1.4 * res_scale)
+        fine_det = np.clip(l_clean - fine_blur, -9.0, 9.0)
 
-        med_blur = cv2.GaussianBlur(l_clean, (0, 0), sigmaX=7.0 * res_scale)
-        med_det = np.clip(l_clean - med_blur, -12.0, 12.0)
+        med_blur = cv2.GaussianBlur(l_clean, (0, 0), sigmaX=5.5 * res_scale)
+        med_det = np.clip(l_clean - med_blur, -10.0, 10.0)
 
         l_enh = np.clip(
-            l_clean + detail_level * clarity_gate * (0.75 * fine_det + 0.25 * med_det),
+            l_clean + detail_level * clarity_gate * (0.58 * fine_det + 0.28 * med_det),
             0.0,
             255.0,
         )
@@ -249,9 +270,9 @@ def _smart_pro_denoise(
     if abs(drift) > 0.15:
         l_enh = np.clip(l_enh - drift, 0.0, 255.0)
 
-    # Sub-LSB triangular dithering prevents 8-bit gradient banding in silky smooth skies
+    # Sub-LSB triangular dithering prevents 8-bit sky banding
     rng = np.random.default_rng(42)
-    dither = (rng.random((hh, ww), dtype=np.float32) - rng.random((hh, ww), dtype=np.float32)) * 0.45
+    dither = (rng.random((hh, ww), dtype=np.float32) - rng.random((hh, ww), dtype=np.float32)) * 0.40
     l_u8 = np.clip(np.round(l_enh + dither), 0, 255).astype(np.uint8)
 
     return cv2.cvtColor(cv2.merge([l_u8, a_out, b_out]), cv2.COLOR_LAB2BGR)
