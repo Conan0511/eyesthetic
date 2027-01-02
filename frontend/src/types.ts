@@ -13,6 +13,8 @@ export type VideoResolution = "original" | "1080p" | "2k" | "4k";
 export type PhotoScale = 1 | 2 | 4;
 export type AiModelName = "realesrgan-x4plus" | "realesr-animevideov3" | "realesrgan-x4plus-anime";
 
+export type CloudModelId = "topaz" | "realesrgan";
+
 export interface EnhancementSettings {
   mode: EnhancementModeId;
   strength: number; // 0 - 100
@@ -22,6 +24,7 @@ export interface EnhancementSettings {
   ai_model: AiModelName;
   fps_boost: boolean;
   use_cloud_ai: boolean;
+  cloud_model?: CloudModelId;
   // Manual fine-tune overrides (inside Advanced)
   sharpness: number; // -50 to 100
   denoise: number; // 0 to 100

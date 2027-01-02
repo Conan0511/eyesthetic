@@ -9,13 +9,17 @@ export async function fetchCapabilities(): Promise<Capabilities> {
 export async function startEnhancement(
   file: File,
   settings: EnhancementSettings,
-  replicateToken?: string
+  replicateToken?: string,
+  colabGpuUrl?: string
 ): Promise<EnhanceJob> {
   const form = new FormData();
   form.append("file", file);
   form.append("settings_json", JSON.stringify(settings));
   if (replicateToken && replicateToken.trim()) {
     form.append("replicate_token", replicateToken.trim());
+  }
+  if (colabGpuUrl && colabGpuUrl.trim()) {
+    form.append("colab_gpu_url", colabGpuUrl.trim());
   }
 
   const res = await fetch("/api/enhance", {

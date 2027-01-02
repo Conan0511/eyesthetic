@@ -24,7 +24,8 @@ try:
 except Exception:
     pass
 
-from .engine_cloud import enhance_with_replicate
+from .engine_cloud import enhance_with_colab_gpu, enhance_with_replicate
+from .engine_colab_gpu import enhance_photo_cuda, get_cuda_gpu_name, has_cuda_gpu
 from .engine_photo import enhance_photo, has_realesrgan
 from .engine_video import enhance_video, probe_video
 from .jobs import OUTPUTS_DIR, UPLOADS_DIR, job_store
@@ -57,6 +58,9 @@ def _get_lan_ip() -> str:
 
 
 def _detect_gpu_name() -> str:
+    cuda_name = get_cuda_gpu_name()
+    if cuda_name:
+        return f"{cuda_name} (CUDA Neural HD)"
     try:
         out = subprocess.check_output(["vulkaninfo", "--summary"], stderr=subprocess.DEVNULL, text=True, timeout=4)
         for line in out.splitlines():
@@ -155,6 +159,7 @@ def _process_job(
     media_type: str,
     settings: Dict[str, Any],
     replicate_token: Optional[str],
+    colab_gpu_url: Optional[str] = None,
 ) -> None:
     started = time.time()
     job_store.update(job_id, status="processing", progress=2, stage="Starting enhancement engine")
@@ -163,8 +168,19 @@ def _process_job(
         job_store.update(job_id, progress=max(0, min(100, pct)), stage=stage)
 
     try:
-        use_cloud = bool(settings.get("use_cloud_ai", False)) and bool(replicate_token and replicate_token.strip())
-        if use_cloud:
+        has_colab = bool(colab_gpu_url and colab_gpu_url.strip())
+        has_rep = bool(replicate_token and replicate_token.strip())
+
+        if has_colab and media_type == "photo":
+            out_meta = enhance_with_colab_gpu(
+                input_path=input_path,
+                output_path=output_path,
+                media_type=media_type,
+                settings=settings,
+                colab_url=colab_gpu_url or "",
+                on_progress=on_progress,
+            )
+        elif has_rep and bool(settings.get("use_cloud_ai", True)):
             out_meta = enhance_with_replicate(
                 input_path=input_path,
                 output_path=output_path,
@@ -174,7 +190,10 @@ def _process_job(
                 on_progress=on_progress,
             )
         elif media_type == "photo":
-            out_meta = enhance_photo(input_path, output_path, settings, on_progress=on_progress)
+            if has_cuda_gpu():
+                out_meta = enhance_photo_cuda(input_path, output_path, settings, on_progress=on_progress)
+            else:
+                out_meta = enhance_photo(input_path, output_path, settings, on_progress=on_progress)
         else:
             out_meta = enhance_video(input_path, output_path, settings, on_progress=on_progress)
 
@@ -206,6 +225,7 @@ async def create_enhance_job(
     file: UploadFile = File(...),
     settings_json: str = Form("{}"),
     replicate_token: Optional[str] = Form(None),
+    colab_gpu_url: Optional[str] = Form(None),
 ) -> Dict[str, Any]:
     if not file.filename:
         raise HTTPException(status_code=400, detail="Missing filename")
@@ -271,12 +291,51 @@ async def create_enhance_job(
 
     worker = threading.Thread(
         target=_process_job,
-        args=(job["id"], input_path, output_path, media_type, settings, replicate_token),
+        args=(job["id"], input_path, output_path, media_type, settings, replicate_token, colab_gpu_url),
         daemon=True,
     )
     worker.start()
 
     return job
+
+
+@app.get("/gpu/health")
+def gpu_health() -> Dict[str, Any]:
+    return {"ok": True, "cuda": has_cuda_gpu(), "gpu": _detect_gpu_name()}
+
+
+@app.post("/gpu/enhance")
+async def gpu_enhance_sync(
+    file: UploadFile = File(...),
+    settings_json: str = Form("{}"),
+) -> FileResponse:
+    """Synchronous remote GPU endpoint used when Google Colab acts as a Free GPU worker."""
+    ext = Path(file.filename or "photo.jpg").suffix.lower() or ".jpg"
+    try:
+        settings = json.loads(settings_json) if settings_json else {}
+    except Exception:
+        settings = {}
+
+    uid = uuid.uuid4().hex[:10]
+    in_path = UPLOADS_DIR / f"gpu_{uid}_in{ext}"
+    with in_path.open("wb") as f:
+        shutil.copyfileobj(file.file, f)
+
+    out_ext = ".png" if ext in (".png", ".bmp", ".tiff", ".tif") else ".jpg"
+    out_path = OUTPUTS_DIR / f"gpu_{uid}_out{out_ext}"
+    try:
+        if has_cuda_gpu():
+            meta = enhance_photo_cuda(in_path, out_path, settings)
+        else:
+            meta = enhance_photo(in_path, out_path, settings)
+    finally:
+        in_path.unlink(missing_ok=True)
+
+    return FileResponse(
+        str(out_path),
+        media_type="image/png" if out_ext == ".png" else "image/jpeg",
+        headers={"X-Eyesthetic-Engine": str(meta.get("engine_used", "Eyesthetic GPU"))},
+    )
 
 
 @app.get("/api/jobs/{job_id}")
@@ -308,7 +367,7 @@ if (FRONTEND_DIST / "assets").exists():
 
 @app.get("/{full_path:path}")
 def serve_spa(full_path: str) -> Any:
-    if full_path.startswith(("api/", "media/")):
+    if full_path.startswith(("api/", "media/", "gpu/")):
         raise HTTPException(status_code=404, detail="Not found")
     if FRONTEND_DIST.exists():
         candidate = (FRONTEND_DIST / full_path).resolve()

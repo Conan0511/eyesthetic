@@ -14,6 +14,7 @@ import { StudioWorkspace } from "./components/StudioWorkspace";
 import {
   DEFAULT_SETTINGS,
   type Capabilities,
+  type CloudModelId,
   type EnhanceJob,
   type EnhancementModeId,
   type EnhancementSettings,
@@ -21,6 +22,8 @@ import {
 } from "./types";
 
 const TOKEN_STORAGE_KEY = "eyesthetic_replicate_token";
+const COLAB_STORAGE_KEY = "eyesthetic_colab_gpu_url";
+const CLOUD_MODEL_STORAGE_KEY = "eyesthetic_cloud_model";
 
 function detectMediaType(file: File): MediaType {
   if (file.type.startsWith("video/")) return "video";
@@ -37,6 +40,12 @@ export const App: React.FC = () => {
 
   const [replicateToken, setReplicateToken] = useState<string>(
     () => localStorage.getItem(TOKEN_STORAGE_KEY) || ""
+  );
+  const [colabGpuUrl, setColabGpuUrl] = useState<string>(
+    () => localStorage.getItem(COLAB_STORAGE_KEY) || ""
+  );
+  const [cloudModel, setCloudModel] = useState<CloudModelId>(
+    () => (localStorage.getItem(CLOUD_MODEL_STORAGE_KEY) as CloudModelId) || "topaz"
   );
 
   // Studio state
@@ -94,10 +103,15 @@ export const App: React.FC = () => {
     };
   }, [activeJob?.id, activeJob?.status]);
 
-  const handleSaveToken = (token: string) => {
+  const handleSaveCloudSettings = (token: string, colabUrl: string, model: CloudModelId) => {
     setReplicateToken(token);
+    setColabGpuUrl(colabUrl);
+    setCloudModel(model);
     if (token) localStorage.setItem(TOKEN_STORAGE_KEY, token);
     else localStorage.removeItem(TOKEN_STORAGE_KEY);
+    if (colabUrl) localStorage.setItem(COLAB_STORAGE_KEY, colabUrl);
+    else localStorage.removeItem(COLAB_STORAGE_KEY);
+    localStorage.setItem(CLOUD_MODEL_STORAGE_KEY, model);
   };
 
   const runJob = useCallback(
@@ -127,10 +141,16 @@ export const App: React.FC = () => {
 
       try {
         setIsSubmitting(true);
+        const effectiveSettings: EnhancementSettings = {
+          ...targetSettings,
+          cloud_model: cloudModel,
+          use_cloud_ai: targetSettings.use_cloud_ai || Boolean(replicateToken.trim()),
+        };
         const job = await startEnhancement(
           uploadFile,
-          targetSettings,
-          targetSettings.use_cloud_ai ? replicateToken : undefined
+          effectiveSettings,
+          replicateToken.trim() || undefined,
+          colabGpuUrl.trim() || undefined
         );
         setActiveJob(job);
       } catch (err) {
@@ -139,7 +159,7 @@ export const App: React.FC = () => {
         setIsSubmitting(false);
       }
     },
-    [replicateToken]
+    [replicateToken, colabGpuUrl, cloudModel]
   );
 
   // True 1-click Wink flow: picking or dropping a file IMMEDIATELY starts Auto Enhancement!
@@ -258,7 +278,9 @@ export const App: React.FC = () => {
         open={settingsOpen}
         capabilities={capabilities}
         replicateToken={replicateToken}
-        onSaveToken={handleSaveToken}
+        colabGpuUrl={colabGpuUrl}
+        cloudModel={cloudModel}
+        onSaveCloudSettings={handleSaveCloudSettings}
         onClose={() => setSettingsOpen(false)}
       />
     </div>
