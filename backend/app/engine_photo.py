@@ -168,6 +168,63 @@ def _luma_unsharp(bgr: np.ndarray, amount: float = 0.7, radius: float = 1.2, thr
     return cv2.cvtColor(cv2.merge([sharpened, a, b]), cv2.COLOR_LAB2BGR)
 
 
+def _smart_pro_denoise(bgr: np.ndarray, strength: float = 1.0) -> np.ndarray:
+    """
+    Lightroom/Wink-grade adaptive 4K photo denoiser:
+    - Scrubs chroma (color) noise & JPEG color blotches cleanly in LAB a/b without shifting hue or sharpness.
+    - Luminance denoise is shadow- and edge-weighted: removes heavy high-ISO grain in dark shadows (L < 100)
+      while keeping bright cloud wisps, hair, fabric, skin & fine edges sharp with zero painterly banding.
+    """
+    hh, ww = bgr.shape[:2]
+    max_d = max(hh, ww)
+    res_scale = max(1.0, max_d / 1200.0)
+
+    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
+    l, a, b = cv2.split(lab)
+    lf = l.astype(np.float32)
+
+    # 1) Chroma denoise (a/b): melts color speckles & JPEG chroma blocks while keeping exact original hue
+    sc_c = min(1.0, 1200.0 / float(max_d))
+    cw, ch = max(16, int(ww * sc_c)), max(16, int(hh * sc_c))
+    a_sm = cv2.resize(a, (cw, ch), interpolation=cv2.INTER_AREA)
+    b_sm = cv2.resize(b, (cw, ch), interpolation=cv2.INTER_AREA)
+    a_clean = cv2.bilateralFilter(a_sm, d=7, sigmaColor=18.0 * strength, sigmaSpace=16.0)
+    b_clean = cv2.bilateralFilter(b_sm, d=7, sigmaColor=18.0 * strength, sigmaSpace=16.0)
+    a_out = cv2.resize(a_clean, (ww, hh), interpolation=cv2.INTER_LINEAR)
+    b_out = cv2.resize(b_clean, (ww, hh), interpolation=cv2.INTER_LINEAR)
+    a_out = cv2.addWeighted(a_out, 0.80, a, 0.20, 0)
+    b_out = cv2.addWeighted(b_out, 0.80, b, 0.20, 0)
+
+    # 2) Luminance denoise: gentle fine-grain polish everywhere + strong NLM grain removal targeted at dark shadows
+    l_bgr = cv2.cvtColor(l, cv2.COLOR_GRAY2BGR)
+    l_light = cv2.edgePreservingFilter(
+        l_bgr, flags=cv2.RECURS_FILTER, sigma_s=18, sigma_r=min(0.22, 0.09 * strength)
+    )[:, :, 0].astype(np.float32)
+
+    sc_l = min(1.0, 1500.0 / float(max_d))
+    lw, lh = max(16, int(ww * sc_l)), max(16, int(hh * sc_l))
+    l_sm = cv2.resize(l, (lw, lh), interpolation=cv2.INTER_AREA)
+    h_nlm = float(np.clip(6.5 * strength, 3.5, 12.0))
+    l_nlm_sm = cv2.fastNlMeansDenoising(l_sm, None, h=h_nlm, templateWindowSize=7, searchWindowSize=17)
+    l_nlm = cv2.resize(l_nlm_sm, (ww, hh), interpolation=cv2.INTER_CUBIC).astype(np.float32)
+
+    # Edge protection so real boundaries (silhouettes, hair, eyelashes, text) stay razor-crisp
+    gx = cv2.Sobel(l, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(l, cv2.CV_32F, 0, 1, ksize=3)
+    grad = cv2.GaussianBlur(cv2.magnitude(gx, gy), (0, 0), sigmaX=1.5 * res_scale)
+    edge_protect = np.clip((grad - 22.0) / 42.0, 0.0, 0.90)
+
+    # Shadow mask: heavy grain removal in dark shadows (L < 105), very light in bright highlights so clouds never band!
+    shadow_mask = np.clip((105.0 - lf) / 55.0, 0.0, 1.0)
+    deep_weight = np.clip((0.12 + 0.78 * shadow_mask) * (1.0 - 0.85 * edge_protect), 0.0, 0.88)
+    light_weight = np.clip(0.45 * (1.0 - edge_protect), 0.0, 0.50)
+
+    l_step1 = l_light * light_weight + lf * (1.0 - light_weight)
+    l_final = np.clip(l_nlm * deep_weight + l_step1 * (1.0 - deep_weight), 0, 255).astype(np.uint8)
+
+    return cv2.cvtColor(cv2.merge([l_final, a_out, b_out]), cv2.COLOR_LAB2BGR)
+
+
 def _silky_edge_polish(bgr: np.ndarray, smooth_mix: float = 0.35) -> np.ndarray:
     """
     Light domain-transform smoothing that melts away JPEG fuzz on flat surfaces
@@ -203,7 +260,8 @@ def _edge_aware_detail_boost(
         l_det_f = lab_det[:, :, 0].astype(np.float32)
         # Clamp per-pixel detail delta strictly so textures never look "fried" or over-crispy
         delta = np.clip(l_det_f - l_orig_f, -10.0, 10.0)
-        shadow_guard = np.clip((l_orig_f - 24.0) / 40.0, 0.20, 1.0)
+        # Strict shadow guard: ZERO sharpening in dark shadows (L < 55) so ISO shadow grain never comes back!
+        shadow_guard = np.clip((l_orig_f - 55.0) / 45.0, 0.0, 1.0)
         l_blend = np.clip(l_orig_f + delta * detail_mix * shadow_guard, 0, 255).astype(np.uint8)
         out = cv2.cvtColor(cv2.merge([l_blend, lab_orig[:, :, 1], lab_orig[:, :, 2]]), cv2.COLOR_LAB2BGR)
 
@@ -215,7 +273,7 @@ def _edge_aware_detail_boost(
         base = cv2.bilateralFilter(l, d=5, sigmaColor=20, sigmaSpace=20).astype(np.float32)
         tex = np.clip(lf - base, -8.0, 8.0)
         gate = np.clip((np.abs(tex) - 2.0) / 3.5, 0.0, 1.0)
-        shadow_guard = np.clip((lf - 24.0) / 40.0, 0.20, 1.0)
+        shadow_guard = np.clip((lf - 55.0) / 45.0, 0.0, 1.0)
         l_pop = np.clip(lf + texture_gain * tex * gate * shadow_guard, 0, 255).astype(np.uint8)
         out = cv2.cvtColor(cv2.merge([l_pop, a, b]), cv2.COLOR_LAB2BGR)
 
@@ -321,19 +379,21 @@ def _apply_night_curve(bgr: np.ndarray, lift: float = 1.0) -> np.ndarray:
 
 
 def _auto_white_balance_and_stretch(bgr: np.ndarray) -> np.ndarray:
-    """Remove yellow/vintage color casts and stretch faded dynamic range."""
+    """Gently lift faded vintage prints without destroying warm sunsets/sunrises."""
     out = bgr.astype(np.float32)
     for c in range(3):
-        lo, hi = np.percentile(out[:, :, c], (1.2, 98.8))
-        if hi - lo > 12:
+        lo, hi = np.percentile(out[:, :, c], (0.8, 99.2))
+        if hi - lo > 16:
             out[:, :, c] = (out[:, :, c] - lo) * (255.0 / (hi - lo))
-    out = np.clip(out, 0, 255).astype(np.uint8)
+    stretched = np.clip(out, 0, 255).astype(np.uint8)
+    # Blend 55% so natural warm/cool lighting never turns cold/green
+    blended = cv2.addWeighted(stretched, 0.55, bgr, 0.45, 0)
 
-    lab = cv2.cvtColor(out, cv2.COLOR_BGR2LAB).astype(np.float32)
+    lab = cv2.cvtColor(blended, cv2.COLOR_BGR2LAB).astype(np.float32)
     avg_a = np.mean(lab[:, :, 1])
     avg_b = np.mean(lab[:, :, 2])
-    lab[:, :, 1] = np.clip(lab[:, :, 1] - (avg_a - 128.0) * 0.45, 0, 255)
-    lab[:, :, 2] = np.clip(lab[:, :, 2] - (avg_b - 128.0) * 0.45, 0, 255)
+    lab[:, :, 1] = np.clip(lab[:, :, 1] - (avg_a - 128.0) * 0.22, 0, 255)
+    lab[:, :, 2] = np.clip(lab[:, :, 2] - (avg_b - 128.0) * 0.22, 0, 255)
     return cv2.cvtColor(lab.astype(np.uint8), cv2.COLOR_LAB2BGR)
 
 
@@ -435,8 +495,11 @@ def _analyze_photo_scene(bgr: np.ndarray) -> Dict[str, Any]:
 
     mean_luma = float(np.mean(l_ch))
     std_luma = float(np.std(l_ch))
+    p5, p95 = np.percentile(l_ch, (5, 95))
+    dyn_range = float(p95 - p5)
     dark_ratio = float(np.mean(l_ch < 55))
-    color_cast = float(max(abs(np.mean(a_ch) - 128.0), abs(np.mean(b_ch) - 128.0)))
+    hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
+    sat_p90 = float(np.percentile(hsv[:, :, 1], 90))
 
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
     sc = min(1.0, 640.0 / float(max_dim))
@@ -450,8 +513,9 @@ def _analyze_photo_scene(bgr: np.ndarray) -> Dict[str, Any]:
         faces = detector.detectMultiScale(small_gray, scaleFactor=1.12, minNeighbors=5, minSize=(32, 32))
         faces_count = len(faces)
 
-    is_dark = mean_luma < 74.0 or dark_ratio > 0.48
-    is_faded = (not is_dark) and (std_luma < 34.0 or color_cast > 16.5)
+    # Strict scene detection: NEVER mistake warm sunrises/sunsets/golden-hour for faded vintage photos!
+    is_dark = mean_luma < 66.0 or dark_ratio > 0.56
+    is_faded = (not is_dark) and (std_luma < 28.0 and dyn_range < 95.0 and sat_p90 < 65.0)
     is_blurry = lap_var < 140.0
     is_low_res = max_dim <= 1200
     has_dense_text = _looks_like_text_or_document(bgr)
@@ -547,29 +611,19 @@ def enhance_photo(
     work = orig_bgr.copy()
     engine_tags = []
 
-    # Pre-clean heavy noise in Night / Denoise / Old Restore modes
+    # Pre-clean heavy noise in Night / Denoise / Old Restore modes using our shadow-aware 4K denoiser
     if mode == "night":
         report(22, "Cleaning low-light sensor grain")
-        # Fast bilateral/NLM denoise tuned for speed on large images
-        if max_dim <= 1600:
-            work = cv2.fastNlMeansDenoisingColored(work, None, 9.5, 9.5, 7, 19)
-        else:
-            work = cv2.bilateralFilter(work, d=7, sigmaColor=36, sigmaSpace=36)
+        work = _smart_pro_denoise(work, strength=1.25)
         report(32, "Lifting dark shadows cleanly")
-        work = _apply_night_curve(work, lift=0.88)
+        work = _apply_night_curve(work, lift=0.82)
     elif mode == "old_restore":
-        report(22, "Removing vintage color cast & restoring faded tones")
-        if max_dim <= 1600:
-            work = cv2.fastNlMeansDenoisingColored(work, None, 6.0, 5.5, 7, 17)
-        else:
-            work = cv2.bilateralFilter(work, d=5, sigmaColor=24, sigmaSpace=24)
+        report(22, "Cleaning grain & gently restoring faded tones")
+        work = _smart_pro_denoise(work, strength=1.05)
         work = _auto_white_balance_and_stretch(work)
     elif mode == "denoise":
         report(25, "Scrubbing grain while protecting crisp edges")
-        if max_dim <= 1600:
-            work = cv2.fastNlMeansDenoisingColored(work, None, 9.0, 8.0, 7, 19)
-        else:
-            work = cv2.bilateralFilter(work, d=9, sigmaColor=44, sigmaSpace=44)
+        work = _smart_pro_denoise(work, strength=1.35)
 
     # Neural Super-Resolution via Real-ESRGAN Vulkan GPU:
     # ONLY run on low/medium-res photos (<=1400px) and skip dense-text documents so small text is NEVER distorted!
@@ -620,61 +674,62 @@ def enhance_photo(
             work = _edge_aware_detail_boost(work, detail_mix=0.22, texture_gain=0.35, preserve_brightness=True)
             work = _apply_vibrance(work, 0.08)
         else:
-            # 1) Clean subtle sensor grain & JPEG fuzz first (keeps satin/skin/stone smooth)
+            # 1) Real 4K chroma + shadow-targeted grain cleanup (removes dark ISO grain & sky blotches without smearing clouds!)
             if not ai_ran:
-                work = _silky_edge_polish(work, smooth_mix=0.40)
-            # 2) Refined, natural detail clarity (single restrained pass — never gritty or over-crispy!)
+                work = _smart_pro_denoise(work, strength=1.0)
+            # 2) Shadow-safe optical clarity (never re-amplifies shadow grain, never over-crispy!)
             work = _edge_aware_detail_boost(
                 work,
-                detail_mix=0.28 if not ai_ran else 0.16,
-                texture_gain=0.32 if not ai_ran else 0.18,
+                detail_mix=0.26 if not ai_ran else 0.16,
+                texture_gain=0.28 if not ai_ran else 0.18,
                 preserve_brightness=True,
             )
-            # 3) Subtle filmic depth + natural color richness (zero brightness shift)
-            work = _apply_filmic_s_curve(work, contrast=0.07)
-            work = _apply_vibrance(work, 0.14)
+            # 3) Subtle filmic depth + faithful natural color richness (ZERO hue/white-balance shift & ZERO brightness drift!)
+            work = _apply_filmic_s_curve(work, contrast=0.08)
+            work = _apply_vibrance(work, 0.11)
             work = _preserve_exposure(work, orig_bgr)
     elif mode == "portrait":
+        if not ai_ran:
+            work = _smart_pro_denoise(work, strength=0.90)
         work, faces_detected = _portrait_face_refine(work)
-        work = _silky_edge_polish(work, smooth_mix=0.38 if not ai_ran else 0.20)
         work = _edge_aware_detail_boost(
             work,
             detail_mix=0.20 if not ai_ran else 0.12,
-            texture_gain=0.24 if not ai_ran else 0.14,
+            texture_gain=0.22 if not ai_ran else 0.14,
             preserve_brightness=True,
         )
-        work = _apply_vibrance(work, 0.12)
+        work = _apply_vibrance(work, 0.10)
         work = _preserve_exposure(work, orig_bgr)
         if faces_detected > 0:
             engine_tags.append(f"Face Refine ({faces_detected} face{'s' if faces_detected > 1 else ''})")
     elif mode == "night":
-        work = _apply_clahe_lab(work, clip_limit=1.6, grid=8)
-        work = _multi_scale_clarity(
+        work = _apply_clahe_lab(work, clip_limit=1.4, grid=8)
+        work = _edge_aware_detail_boost(
             work,
-            clarity=0.20 if not ai_ran else 0.12,
-            micro_sharp=0.72 if not ai_ran else 0.36,
+            detail_mix=0.22 if not ai_ran else 0.14,
+            texture_gain=0.24 if not ai_ran else 0.14,
+            preserve_brightness=False,
         )
-        work = _apply_filmic_s_curve(work, contrast=0.14)
-        work = _apply_vibrance(work, 0.24)
+        work = _apply_filmic_s_curve(work, contrast=0.10)
+        work = _apply_vibrance(work, 0.16)
     elif mode == "old_restore":
-        work = _apply_clahe_lab(work, clip_limit=1.9, grid=8)
-        work = _multi_scale_clarity(
-            work,
-            clarity=0.24 if not ai_ran else 0.14,
-            micro_sharp=0.80 if not ai_ran else 0.42,
-        )
-        work = _apply_vibrance(work, 0.28)
-    elif mode == "denoise":
-        work = _soft_dynamic_range(work, blend=0.25)
         work = _apply_clahe_lab(work, clip_limit=1.5, grid=8)
-        work = _multi_scale_clarity(work, clarity=0.18, micro_sharp=0.82)
-        work = _apply_vibrance(work, 0.12)
+        work = _edge_aware_detail_boost(
+            work,
+            detail_mix=0.24 if not ai_ran else 0.14,
+            texture_gain=0.26 if not ai_ran else 0.16,
+            preserve_brightness=False,
+        )
+        work = _apply_vibrance(work, 0.18)
+    elif mode == "denoise":
+        work = _edge_aware_detail_boost(work, detail_mix=0.18, texture_gain=0.22, preserve_brightness=True)
+        work = _apply_vibrance(work, 0.08)
     elif mode == "color":
-        work = _soft_dynamic_range(work, blend=0.35)
-        work = _apply_clahe_lab(work, clip_limit=2.1, grid=8)
-        work = _apply_filmic_s_curve(work, contrast=0.28)
-        work = _apply_vibrance(work, 0.44)
-        work = _multi_scale_clarity(work, clarity=0.22, micro_sharp=0.70)
+        if not ai_ran:
+            work = _smart_pro_denoise(work, strength=0.85)
+        work = _apply_filmic_s_curve(work, contrast=0.16)
+        work = _apply_vibrance(work, 0.30)
+        work = _edge_aware_detail_boost(work, detail_mix=0.24, texture_gain=0.26, preserve_brightness=True)
 
     # If Auto mode detected faces inside a night/old photo, also polish the face gently
     if extra_face_refine and faces_detected == 0:
