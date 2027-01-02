@@ -89,7 +89,7 @@ export interface Capabilities {
 
 export const DEFAULT_SETTINGS: EnhancementSettings = {
   mode: "auto",
-  strength: 85,
+  strength: 100,
   scale: undefined,
   resolution: undefined,
   use_ai_upscale: true,

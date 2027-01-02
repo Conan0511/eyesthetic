@@ -25,6 +25,7 @@ from .engine_photo import (
     _auto_white_balance_and_stretch,
     _preserve_original_colors,
     _save_bgr,
+    _smart_pro_denoise,
 )
 
 ProgressCallback = Callable[[int, str], None]
@@ -367,9 +368,10 @@ def enhance_photo_cuda(
         if faces_detected > 0:
             engine_tags.append(f"GFPGAN Face AI ({faces_detected})")
 
-    # Strictly lock 100% original colors (LAB a/b) while keeping 100% of NVIDIA GPU Neural HD details & grain removal!
-    # Colors ONLY change when the user explicitly selects Vivid ("color") or Old Photo ("old_restore").
-    report(86, "Locking original colors (details & grain only)")
+    # Strictly lock 100% original colors (LAB a/b) + silky noise smoothing on flat skies/shadows while keeping
+    # 100% of NVIDIA GPU Neural HD details! Colors ONLY change in explicit Vivid or Old Photo mode.
+    report(86, "Smoothing residual noise & locking original colors")
+    work = _smart_pro_denoise(work, strength=0.65, detail_level=0.35)
     if mode == "color":
         work = _apply_filmic_s_curve(work, contrast=0.14)
         work = _apply_vibrance(work, 0.26)
